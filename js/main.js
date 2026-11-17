@@ -74,6 +74,10 @@ el.startButton.addEventListener('click', async () => {
       onStatus: (info) => {
         setBadge(info.state, info.ratio);
       },
+      onError: (error) => {
+        const text = (error && error.message) || String(error);
+        setStatus('手势识别出现问题：' + text + '。若持续出现，请刷新页面。', true);
+      },
     });
 
     setStatus('已就绪：先捏合拇指与食指，再松开即可触发动画');

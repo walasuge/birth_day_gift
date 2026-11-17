@@ -122,6 +122,9 @@ birthday_gift/
 | `pinchExitRatio` | `0.52` | 大于该值算“松开”；与上一个值形成迟滞区，防止抖动 |
 | `stableFrames` | `3` | 连续满足多少帧才确认状态，避免误触发 |
 | `cooldownMs` | `1200` | 两次触发之间的冷却时间 |
+| `delegate` | `CPU` | 推理后端；`CPU` 最稳，`GPU` 更快但个别显卡驱动会报 WASM 错误 |
+| `processWidth` / `processHeight` | `640` / `480` | 摄像头帧会先画到固定尺寸的离屏 canvas 再推理，避免分辨率变化引发异常 |
+| `minFrameIntervalMs` | `33` | 推理节流，约 30fps |
 
 页面上的小徽章会实时显示当前“距离比”。如果总是触发不了或总是误触，观察该数值后微调上面两个阈值即可。将 `CONFIG.debug` 改为 `true` 可在控制台打印每帧数值。
 
@@ -171,6 +174,8 @@ birthday_gift/
 | 看不到手 / 识别不到 | 确保光线充足、手完整入镜；查看右下角预览与状态徽章 |
 | 一直触发不了 | 观察徽章的“距离比”：捏合时需 < 0.38，松开时需 > 0.52；可调低 `stableFrames` |
 | 频繁误触发 | 提高 `pinchExitRatio`、增大 `cooldownMs` 或 `stableFrames` |
+| 控制台出现 `memory access out of bounds` 或 `ROI width and height must be > 0` | 已通过固定尺寸离屏 canvas + CPU 委托规避；若仍出现，请强制刷新（`Ctrl+F5`）以排除旧 `config.js` 缓存，或把 `delegate` 保持为 `CPU` |
+| 控制台出现 `video.currentTime` 相关判断导致无反应 | 已修复：识别循环由 `requestAnimationFrame` 驱动，不再依赖 `currentTime` |
 | 微信里页面空白 | 确认微信版本较新；检查控制台是否为 WebAssembly/ES Module 兼容性错误（本项目已内置无 SIMD 回退） |
 
 ---

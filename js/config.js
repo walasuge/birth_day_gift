@@ -17,6 +17,12 @@ export const CONFIG = {
     pinchExitRatio: 0.52, // 大于此值视为“松开”（迟滞区间避免抖动）
     stableFrames: 3, // 连续多少帧满足条件才确认状态
     cooldownMs: 1200, // 两次触发之间的最短间隔
+
+    // 兼容性与性能设置
+    delegate: 'CPU', // 'CPU' 最稳；GPU 更快，但个别显卡驱动会触发 WASM 报错
+    processWidth: 640, // 先把摄像头帧画到固定尺寸 canvas 再推理，避免分辨率变化导致异常
+    processHeight: 480,
+    minFrameIntervalMs: 33, // 推理节流，约 30fps
   },
 
   animation: {
