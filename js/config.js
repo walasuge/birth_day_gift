@@ -23,6 +23,7 @@ export const CONFIG = {
     processWidth: 640, // 先把摄像头帧画到固定尺寸 canvas 再推理，避免分辨率变化导致异常
     processHeight: 480,
     minFrameIntervalMs: 33, // 推理节流，约 30fps
+    stopCameraAfterTrigger: true, // 首次触发后关闭摄像头，动画自行循环
   },
 
   animation: {

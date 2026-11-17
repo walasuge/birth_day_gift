@@ -57,10 +57,12 @@ http://localhost:8000
        ↓
 两指分开并保持若干帧（unpinch）→ 派发一次事件
        ↓
-动画进入 INTRO（播放一次，默认 3.2s）
+停止手势识别（默认也关闭摄像头）→ 动画进入 INTRO（播放一次，默认 3.2s）
        ↓ animationend
-动画进入 LOOP_TAIL（循环最后一段，默认 1s）
+动画进入 LOOP_TAIL（循环最后一段，默认 1s），此后手势不再影响动画
 ```
+
+**动画只由第一次 unpinch 触发**；之后即使继续做手势也不会重启或改变动画。若想重新用手势触发，需点击“开启摄像头”开启新一轮会话。
 
 “关闭摄像头”按钮会停止视频轨并移除预览；“重新开启摄像头”可再次触发。
 
@@ -125,6 +127,9 @@ birthday_gift/
 | `delegate` | `CPU` | 推理后端；`CPU` 最稳，`GPU` 更快但个别显卡驱动会报 WASM 错误 |
 | `processWidth` / `processHeight` | `640` / `480` | 摄像头帧会先画到固定尺寸的离屏 canvas 再推理，避免分辨率变化引发异常 |
 | `minFrameIntervalMs` | `33` | 推理节流，约 30fps |
+| `stopCameraAfterTrigger` | `true` | 首次触发后关闭摄像头（手势识别本身一定会停止） |
+
+WebGL 探测：加载模型前会检测浏览器是否可用 WebGL；即使配置了 `delegate: 'GPU'`，在 WebGL 被禁用/受限的环境（例如开启隐私防护的 Brave、部分 WebView）也会自动改用 CPU，避免 `activeTexture` / `memory access out of bounds` 一类错误。CPU 委托不依赖 WebGL，因此 Safari、微信浏览器和手机浏览器都能正常工作。
 
 页面上的小徽章会实时显示当前“距离比”。如果总是触发不了或总是误触，观察该数值后微调上面两个阈值即可。将 `CONFIG.debug` 改为 `true` 可在控制台打印每帧数值。
 
@@ -174,6 +179,7 @@ birthday_gift/
 | 看不到手 / 识别不到 | 确保光线充足、手完整入镜；查看右下角预览与状态徽章 |
 | 一直触发不了 | 观察徽章的“距离比”：捏合时需 < 0.38，松开时需 > 0.52；可调低 `stableFrames` |
 | 频繁误触发 | 提高 `pinchExitRatio`、增大 `cooldownMs` 或 `stableFrames` |
+| Brave 中出现 `Couldn't create webGL 2 context` / `activeTexture` 报错 | 该浏览器默认限制 WebGL；代码已提前探测并强制走 CPU。若仍看到，请强制刷新以排除旧 `config.js` 缓存 |
 | 控制台出现 `memory access out of bounds` 或 `ROI width and height must be > 0` | 已通过固定尺寸离屏 canvas + CPU 委托规避；若仍出现，请强制刷新（`Ctrl+F5`）以排除旧 `config.js` 缓存，或把 `delegate` 保持为 `CPU` |
 | 控制台出现 `video.currentTime` 相关判断导致无反应 | 已修复：识别循环由 `requestAnimationFrame` 驱动，不再依赖 `currentTime` |
 | 微信里页面空白 | 确认微信版本较新；检查控制台是否为 WebAssembly/ES Module 兼容性错误（本项目已内置无 SIMD 回退） |

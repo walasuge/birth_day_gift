@@ -30,6 +30,9 @@ const player = new AnimationPlayer(el.stage, el.gift, (state) => {
   el.caption.textContent = CAPTIONS[state];
 }).init(CONFIG);
 
+// 首次 unpinch 之后动画自己接管，手势不再参与控制
+let hasTriggered = false;
+
 function setStatus(text, isError) {
   el.status.textContent = text;
   el.status.classList.toggle('is-error', Boolean(isError));
@@ -58,6 +61,7 @@ function setBusy(busy) {
 }
 
 el.startButton.addEventListener('click', async () => {
+  hasTriggered = false;
   setBusy(true);
   setStatus('正在请求摄像头权限…');
 
@@ -68,8 +72,17 @@ el.startButton.addEventListener('click', async () => {
 
     detector.start(camera.video, {
       onUnpinch: () => {
+        if (hasTriggered) return;
+        hasTriggered = true;
         player.playOnce();
-        setStatus('识别到“松开”手势，动画已启动！');
+        // 动画此后自行循环，手势识别与（可选）摄像头一并退出，避免后续手势再干预
+        detector.stop();
+        if (CONFIG.gesture.stopCameraAfterTrigger) camera.stop();
+        el.badge.dataset.state = 'unpinched';
+        el.gestureLabel.textContent = '已触发 · 识别已关闭';
+        el.gestureRatio.textContent = '';
+        setStatus('动画已启动，后续将自动循环播放');
+        setBusy(false);
       },
       onStatus: (info) => {
         setBadge(info.state, info.ratio);

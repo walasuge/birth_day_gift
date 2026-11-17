@@ -43,6 +43,8 @@ export class GestureDetector {
     this.lastTriggerAt = 0;
     this.recovering = false;
     this.detectionErrors = 0;
+    this.recoveryAttempts = 0;
+    this.webglAvailable = true;
     this.canvas = null;
     this.ctx = null;
     this.onUnpinch = function () {};
@@ -55,7 +57,26 @@ export class GestureDetector {
     if (this.landmarker) return;
     this.mediapipe = await import(VENDOR_URL + 'vision_bundle.mjs');
     this.fileset = await this.mediapipe.FilesetResolver.forVisionTasks(VENDOR_URL + 'wasm');
-    await this.createLandmarker(this.delegate);
+
+    // 某些浏览器（如开启隐私防护的 Brave、部分 WebView）会禁用 WebGL。
+    // MediaPipe 即使配置 GPU 也会尝试创建 GL 上下文，失败后推理会抛 activeTexture 错误，
+    // 因此这里提前探测并强制使用 CPU，避免影响 Safari / 微信 / 手机浏览器等环境。
+    this.webglAvailable = this.isWebGLAvailable();
+    if (!this.webglAvailable && this.delegate !== 'CPU') {
+      console.warn('[gesture] WebGL 不可用，强制使用 CPU 委托。');
+    }
+    await this.createLandmarker(this.webglAvailable ? this.delegate : 'CPU');
+  }
+
+  isWebGLAvailable() {
+    try {
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+      if (gl && gl.getExtension) gl.getExtension('WEBGL_lose_context') && gl.getExtension('WEBGL_lose_context').loseContext();
+      return Boolean(gl);
+    } catch (error) {
+      return false;
+    }
   }
 
   async createLandmarker(delegate) {
@@ -93,6 +114,7 @@ export class GestureDetector {
     }
     this.resetState();
     this.detectionErrors = 0;
+    this.recoveryAttempts = 0;
     this.lastTimestamp = 0;
     this.lastProcessAt = 0;
     this.tick();
@@ -179,6 +201,8 @@ export class GestureDetector {
     // 用手掌尺寸归一化，远近不同也能保持同一阈值
     const ratio = distance3(thumb, index) / handSize;
     this.updateState(ratio, now);
+    // onUnpinch 回调可能已经停止识别（首次触发后不再受手势影响）
+    if (!this.video) return;
 
     if (now - this.lastUiUpdate >= 100) {
       this.lastUiUpdate = now;
@@ -188,8 +212,9 @@ export class GestureDetector {
 
   handleDetectionError(error) {
     this.detectionErrors += 1;
-    // 首次失败时尝试用 CPU 委托重建，兼容部分显卡/WebGL 驱动异常的机器
-    if (this.detectionErrors === 1 && this.delegate !== 'CPU' && this.mediapipe) {
+    // 首次失败时尝试用 CPU 委托重建，兼容显卡/WebGL 驱动异常或浏览器禁用 WebGL 的环境
+    if (this.recoveryAttempts === 0 && this.mediapipe) {
+      this.recoveryAttempts += 1;
       this.recovering = true;
       const self = this;
       const old = this.landmarker;
