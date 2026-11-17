@@ -1,0 +1,16 @@
+# 依赖与构建产物（运行时不需要 npm install）
+node_modules/
+dist/
+build/
+*.log
+
+# 编辑器 / 系统文件
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# 本地 HTTPS 测试证书（如自行生成）
+*.pem
+*.key
+*.crt
