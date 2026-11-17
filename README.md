@@ -1,6 +1,9 @@
 # 生日礼物 · 手势触发动画
 
-一个**纯静态、无构建步骤**的单页网站：页面中央默认是一段静止的占位动画，当摄像头识别到“捏合后松开”（unpinch）手势时，动画完整播放一次，随后无限循环播放最后一段。
+一个**纯静态、无构建步骤**的单页网站，包含两段手势驱动的占位动画：
+
+1. 识别到“捏合后松开”（unpinch）→ 第一段动画播放一次并循环尾段；
+2. 随后提示用户“吹屏幕”→ 识别到“手放平、手心向上”并保持 3 秒（本项目对吹气的代理假设）→ 第二段动画播放一次并循环尾段。
 
 可直接托管在 GitHub Pages，也兼容 Safari、微信内置浏览器等手机浏览器。
 
@@ -23,11 +26,11 @@ npx serve .
 http://localhost:8000
 ```
 
-点击 **“开启摄像头”** 并允许权限，页面右下角会出现镜像的摄像头小窗。先把手放到镜头前，用拇指和食指捏合，再松开，即可看到动画启动。
+点击 **“开启摄像头”** 并允许权限，页面右下角会出现镜像的摄像头小窗。先把手放到镜头前，用拇指和食指捏合，再松开，第一段动画启动；随后页面提示“对着屏幕吹气”，保持手放平、手心向上 3 秒，第二段动画启动。
 
 > **重要**：摄像头 API 只能在“安全上下文”下使用。`localhost` 和 `https://` 是安全上下文；直接双击 `index.html` 用 `file://` 打开，或用 `http://192.168.x.x` 局域网地址在手机上打开，都**无法**调用摄像头。详见 [第 6 节](#6-手机真机测试)。
 
-没有摄像头或想先验证动画流程时，点击页面底部的 **“没有摄像头？点此直接测试动画”**。
+没有摄像头或想先验证动画流程时，点击页面底部的 **“没有摄像头？点此直接测试第一段动画”** 和 **“直接测试第二段动画”**。
 
 ### 部署到 GitHub Pages（本项目未执行部署）
 
@@ -45,26 +48,27 @@ http://localhost:8000
 ## 2. 功能与交互流程
 
 ```
-页面加载 → 动画静止（IDLE）
-       ↓ 点击“开启摄像头”
-请求 getUserMedia → 显示预览小窗
+页面加载 → 第一段动画静止（IDLE）
+       ↓ 点击“开启摄像头”→ 请求权限 → 加载本地 MediaPipe 模型
+阶段 1（pinch 模式）
+  拇指与食指靠近 → “已捏合”
        ↓
-加载本地 MediaPipe 手势模型（首次约 20MB，之后走浏览器缓存）
+  两指分开并保持若干帧（unpinch）→ 一次性触发
        ↓
-逐帧检测手部关键点
+  第一段动画 INTRO（播放一次 3.2s）→ animationend → LOOP_TAIL（循环 1s）
+       ↓ 同时
+  detector.setMode('palmUp')，页面显示吹气提示与 3 秒进度条
+阶段 2（palmUp 模式）
+  手放平、四指伸直、手心朝向镜头 → 开始累计时间
+       ↓ 保持 3 秒
+  视为“吹了屏幕”→ 一次性触发
        ↓
-拇指与食指靠近（pinch）→ 状态变为“已捏合”
-       ↓
-两指分开并保持若干帧（unpinch）→ 派发一次事件
-       ↓
-停止手势识别（默认也关闭摄像头）→ 动画进入 INTRO（播放一次，默认 3.2s）
+  停止识别（默认关闭摄像头）→ 第二段动画 FINAL_INTRO（2.6s）
        ↓ animationend
-动画进入 LOOP_TAIL（循环最后一段，默认 1s），此后手势不再影响动画
+  FINAL_LOOP（循环 1.2s）
 ```
 
-**动画只由第一次 unpinch 触发**；之后即使继续做手势也不会重启或改变动画。若想重新用手势触发，需点击“开启摄像头”开启新一轮会话。
-
-“关闭摄像头”按钮会停止视频轨并移除预览；“重新开启摄像头”可再次触发。
+每个阶段只触发一次；手动重新点击“开启摄像头”会重置状态并开始新一轮会话。“关闭摄像头”按钮会停止视频轨与识别。
 
 ---
 
@@ -124,29 +128,41 @@ birthday_gift/
 | `pinchExitRatio` | `0.52` | 大于该值算“松开”；与上一个值形成迟滞区，防止抖动 |
 | `stableFrames` | `3` | 连续满足多少帧才确认状态，避免误触发 |
 | `cooldownMs` | `1200` | 两次触发之间的冷却时间 |
+| `palmUpHoldMs` | `3000` | 手放平、手心向上保持多久视为“吹了” |
+| `fingerExtendRatio` | `1.2` | 指尖到手腕距离 ÷ 指根到手腕距离，大于该值算手指伸直 |
+| `palmFacingMin` | `0.55` | 手掌平面朝向镜头的程度（0~1），越大越严格 |
 | `delegate` | `CPU` | 推理后端；`CPU` 最稳，`GPU` 更快但个别显卡驱动会报 WASM 错误 |
 | `processWidth` / `processHeight` | `640` / `480` | 摄像头帧会先画到固定尺寸的离屏 canvas 再推理，避免分辨率变化引发异常 |
 | `minFrameIntervalMs` | `33` | 推理节流，约 30fps |
-| `stopCameraAfterTrigger` | `true` | 首次触发后关闭摄像头（手势识别本身一定会停止） |
+| `stopCameraAfterBlow` | `true` | 第二阶段触发后关闭摄像头（识别本身一定会停止） |
 
 WebGL 探测：加载模型前会检测浏览器是否可用 WebGL；即使配置了 `delegate: 'GPU'`，在 WebGL 被禁用/受限的环境（例如开启隐私防护的 Brave、部分 WebView）也会自动改用 CPU，避免 `activeTexture` / `memory access out of bounds` 一类错误。CPU 委托不依赖 WebGL，因此 Safari、微信浏览器和手机浏览器都能正常工作。
 
-页面上的小徽章会实时显示当前“距离比”。如果总是触发不了或总是误触，观察该数值后微调上面两个阈值即可。将 `CONFIG.debug` 改为 `true` 可在控制台打印每帧数值。
+阶段 1 的小徽章会实时显示“距离比”；阶段 2 会显示伸直的手指数量、手心朝向以及 3 秒进度。将 `CONFIG.debug` 改为 `true` 可在控制台打印每帧数值，据此微调阈值。
 
 > 距离用的是 3D 关键点（含 z），并用“手腕(0) → 中指根部(9)”的距离做归一化，所以手离镜头远近不会显著影响阈值。
+> “吹屏幕”的判定是**就地假设**：手放平、四指伸直、手掌平面大致朝向镜头并保持 `palmUpHoldMs`。若实际使用中误触发或难触发，优先调 `palmFacingMin`，其次调 `fingerExtendRatio`。
 
 ### 动画时长
 
-`animation.introDurationMs` 与 `animation.tailDurationMs` 会在运行时写入 CSS 变量 `--intro-duration` / `--tail-duration`。
+`animation` 下的四个时长会在运行时写入 CSS 变量：
+`--intro-duration` / `--tail-duration` / `--final-duration` / `--final-tail-duration`。
 
-### 换成真正的动画
+### 换成真正的动画（替换位置）
 
-当前占位动画由 `index.html` 中 `.gift` 和 `.sparkle` 节点 + `style.css` 中的 `gift-intro / gift-tail / sparkle-intro / sparkle-tail` 关键帧组成。替换为图片序列、Lottie 或视频时：
+两段动画的占位内容和关键帧位置如下：
 
-1. 在 HTML/Asset 中放入新素材；
-2. 在 CSS 里让 `IDLE` 状态保持静止；
-3. 保留 `.stage.is-intro` 与 `.stage.is-loop` 两个类名，以及 `animationend` 事件：
-   `animation-player.js` 依赖 `gift` 元素上名为 `gift-intro` 的动画结束事件切入循环尾段。若改用其他实现方式，可在 `animationPlayer.enterLoop()` 中用定时器替代事件监听。
+| 动画 | HTML 位置 | CSS 关键帧 | 触发点 |
+| --- | --- | --- | --- |
+| 第一段（礼物） | `index.html` → `.scene--one` 内的 `.animation` | `gift-intro / gift-tail / sparkle-intro / sparkle-tail / halo-intro / halo-tail` | `animation-player.js` 的 `playOnce()` |
+| 第二段（吹气后） | `index.html` → `.scene--two` 内的 `.final` | `final-enter / final-tail / final-sparkle-enter / final-sparkle-tail` | `animation-player.js` 的 `playFinal()` |
+
+替换步骤：
+
+1. 用真实素材（图片序列 / Lottie / 视频）替换对应 `.scene` 里的节点；
+2. 在 `css/style.css` 中让静止状态保持不动；
+3. 保留 `.stage.is-intro` / `.stage.is-loop`（第一段）与 `.stage.is-final-intro` / `.stage.is-final-loop`（第二段）四个状态类；
+4. `animation-player.js` 通过 `gift` 元素上 `gift-intro`、以及 `final` 元素上 `final-enter` 的 `animationend` 事件切入循环尾段。若换成视频/Lottie，可改为监听它们的 `ended` 事件，或直接在 `enterLoop()` / `enterFinalLoop()` 中用定时器。
 
 ---
 

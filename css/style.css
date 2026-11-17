@@ -3,6 +3,8 @@
   color-scheme: dark;
   --intro-duration: 3200ms; /* 由 js/config.js 在运行时覆盖 */
   --tail-duration: 1000ms;
+  --final-duration: 2600ms;
+  --final-tail-duration: 1200ms;
   --bg-top: #0b1020;
   --bg-bottom: #1b1236;
   --text: #f7f5ff;
@@ -90,6 +92,17 @@ body {
   pointer-events: none;
 }
 
+.scene {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.scene--two { display: none; }
+.stage.is-final-intro .scene--one,
+.stage.is-final-loop .scene--one { display: none; }
+.stage.is-final-intro .scene--two,
+.stage.is-final-loop .scene--two { display: grid; }
+
 .animation {
   position: relative;
   width: min(66vw, 300px);
@@ -161,6 +174,71 @@ body {
   letter-spacing: 0.08em;
   color: var(--muted);
   text-align: center;
+}
+
+/* 占位动画 2：吹气后的下一段 */
+.final {
+  position: relative;
+  width: min(66vw, 300px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  will-change: transform, opacity;
+}
+.final__emoji {
+  font-size: clamp(72px, 24vw, 132px);
+  line-height: 1;
+  filter: drop-shadow(0 16px 26px rgba(0, 0, 0, 0.35));
+}
+.final__label {
+  position: absolute;
+  bottom: 12%;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+.final-sparkle {
+  position: absolute;
+  left: 50%; top: 50%;
+  font-size: clamp(16px, 5vw, 24px);
+  color: #ffe6a8;
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(0.2);
+  text-shadow: 0 0 14px rgba(255, 215, 106, 0.75);
+  will-change: transform, opacity;
+}
+
+/* 吹气提示 + 3 秒保持进度条 */
+.blow-hint {
+  text-align: center;
+  margin-top: 2px;
+}
+.blow-hint__text {
+  margin: 0;
+  font-size: clamp(15px, 4.4vw, 19px);
+  font-weight: 700;
+  color: var(--gold);
+}
+.blow-hint__sub {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.hold-bar {
+  width: min(70vw, 260px);
+  height: 6px;
+  margin: 10px auto 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.hold-bar__fill {
+  width: 0%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--gold), var(--pink));
+  transition: width 90ms linear;
 }
 
 /* ---------- 控制区 ---------- */
@@ -279,6 +357,14 @@ body {
 .stage.is-loop .sparkle    { animation: sparkle-tail var(--tail-duration) ease-in-out infinite; }
 .stage.is-loop .halo       { animation: halo-tail var(--tail-duration) ease-in-out infinite; }
 
+.stage.is-final-intro .final         { animation: final-enter var(--final-duration) cubic-bezier(.2,.85,.3,1) forwards; }
+.stage.is-final-intro .final-sparkle { animation: final-sparkle-enter var(--final-duration) ease-out forwards; }
+.stage.is-final-intro .halo          { animation: halo-intro var(--final-duration) ease-out forwards; }
+
+.stage.is-final-loop .final         { animation: final-tail var(--final-tail-duration) ease-in-out infinite; }
+.stage.is-final-loop .final-sparkle { animation: final-sparkle-tail var(--final-tail-duration) ease-in-out infinite; }
+.stage.is-final-loop .halo          { animation: halo-tail var(--final-tail-duration) ease-in-out infinite; }
+
 @keyframes gift-intro {
   0%   { opacity: 0; transform: translate3d(0, 70px, 0) scale(.35) rotate(-16deg); }
   45%  { opacity: 1; transform: translate3d(0, -16px, 0) scale(1.12) rotate(7deg); }
@@ -308,11 +394,32 @@ body {
   50%      { opacity: .85; transform: scale(1.08); }
 }
 
+/* 第二段占位动画 */
+@keyframes final-enter {
+  0%   { opacity: 0; transform: translate3d(0, 60px, 0) scale(.4) rotate(-10deg); }
+  45%  { opacity: 1; transform: translate3d(0, -14px, 0) scale(1.14) rotate(5deg); }
+  68%  { transform: translate3d(0, 5px, 0) scale(.97) rotate(-2deg); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+}
+@keyframes final-tail {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); filter: brightness(1); }
+  50%      { transform: translate3d(0, -12px, 0) scale(1.06) rotate(2deg); filter: brightness(1.14); }
+}
+@keyframes final-sparkle-enter {
+  0%, 35% { opacity: 0; transform: translate3d(0, 0, 0) scale(.2); }
+  65%     { opacity: 1; transform: translate3d(var(--fx), var(--fy), 0) scale(1); }
+  100%    { opacity: .4; transform: translate3d(var(--fx), var(--fy), 0) scale(.85); }
+}
+@keyframes final-sparkle-tail {
+  0%, 100% { opacity: .4; transform: translate3d(var(--fx), var(--fy), 0) scale(.85); }
+  50%      { opacity: 1; transform: translate3d(var(--fx), var(--fy), 0) scale(1.2); }
+}
+
 /* ---------- 小屏适配 ---------- */
 @media (max-height: 640px) {
   .app { padding-top: calc(env(safe-area-inset-top) + 12px); }
   .stage { min-height: 240px; gap: 12px; }
-  .animation { width: min(52vw, 220px); }
+  .animation, .final { width: min(52vw, 220px); }
   .subtitle { margin-top: 4px; }
   .camera-preview { width: 76px; height: 76px; }
 }

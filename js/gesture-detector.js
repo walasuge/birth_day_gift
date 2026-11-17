@@ -10,9 +10,27 @@ function distance3(a, b) {
   return Math.hypot(dx, dy, dz);
 }
 
+function sub3(a, b) {
+  return {
+    x: a.x - b.x,
+    y: a.y - b.y,
+    z: (a.z || 0) - (b.z || 0),
+  };
+}
+
+function cross3(a, b) {
+  return {
+    x: a.y * b.z - a.z * b.y,
+    y: a.z * b.x - a.x * b.z,
+    z: a.x * b.y - a.y * b.x,
+  };
+}
+
 /**
- * 手势识别模块：只关心“捏合 → 松开”这一事件。
- * 对外接口：load() / start(video, handlers) / stop() / close()
+ * 手势识别模块，支持两个阶段：
+ *   pinch   —— 捏合后松开（onUnpinch）
+ *   palmUp  —— 手放平、手心向上保持 3 秒，作为“吹屏幕”的代理（onPalmUp）
+ * 对外接口：load() / start(video, handlers) / setMode() / stop() / close()
  */
 export class GestureDetector {
   constructor(config) {
@@ -23,6 +41,9 @@ export class GestureDetector {
       pinchExitRatio: c.pinchExitRatio != null ? c.pinchExitRatio : 0.52,
       stableFrames: c.stableFrames != null ? c.stableFrames : 3,
       cooldownMs: c.cooldownMs != null ? c.cooldownMs : 1200,
+      palmUpHoldMs: c.palmUpHoldMs || 3000,
+      fingerExtendRatio: c.fingerExtendRatio || 1.2,
+      palmFacingMin: c.palmFacingMin || 0.55,
       delegate: c.delegate || 'CPU',
       processWidth: c.processWidth || 640,
       processHeight: c.processHeight || 480,
@@ -33,14 +54,17 @@ export class GestureDetector {
     this.fileset = null;
     this.delegate = this.config.delegate || 'CPU';
     this.video = null;
+    this.mode = 'pinch';
     this.rafId = 0;
     this.lastProcessAt = 0;
     this.lastTimestamp = 0;
     this.lastUiUpdate = 0;
-    this.state = 'searching'; // searching | pinched | unpinched
+    this.state = 'searching';
     this.pinchFrames = 0;
     this.releaseFrames = 0;
     this.lastTriggerAt = 0;
+    this.palmUpSince = 0;
+    this.palmUpFired = false;
     this.recovering = false;
     this.detectionErrors = 0;
     this.recoveryAttempts = 0;
@@ -48,6 +72,7 @@ export class GestureDetector {
     this.canvas = null;
     this.ctx = null;
     this.onUnpinch = function () {};
+    this.onPalmUp = function () {};
     this.onStatus = function () {};
     this.onError = function () {};
     this.tick = this.tick.bind(this);
@@ -107,8 +132,10 @@ export class GestureDetector {
   start(video, handlers) {
     this.stop();
     this.video = video;
+    this.mode = (handlers && handlers.mode) || 'pinch';
     if (handlers) {
       if (handlers.onUnpinch) this.onUnpinch = handlers.onUnpinch;
+      if (handlers.onPalmUp) this.onPalmUp = handlers.onPalmUp;
       if (handlers.onStatus) this.onStatus = handlers.onStatus;
       if (handlers.onError) this.onError = handlers.onError;
     }
@@ -118,6 +145,14 @@ export class GestureDetector {
     this.lastTimestamp = 0;
     this.lastProcessAt = 0;
     this.tick();
+  }
+
+  /** 切换识别目标：pinch → palmUp。保留同一 landmarker 与视频流。 */
+  setMode(mode) {
+    if (mode !== 'pinch' && mode !== 'palmUp') return;
+    this.mode = mode;
+    this.resetState();
+    this.lastUiUpdate = 0;
   }
 
   stop() {
@@ -141,6 +176,8 @@ export class GestureDetector {
     this.state = 'searching';
     this.pinchFrames = 0;
     this.releaseFrames = 0;
+    this.palmUpSince = 0;
+    this.palmUpFired = false;
     this.lastUiUpdate = 0;
   }
 
@@ -187,7 +224,19 @@ export class GestureDetector {
       this.state = 'searching';
       this.pinchFrames = 0;
       this.releaseFrames = 0;
-      this.emitStatus(false, null);
+      this.palmUpSince = 0;
+      this.emitStatus(false, null, null);
+      return;
+    }
+
+    if (this.mode === 'palmUp') {
+      const metrics = this.analyzePalmUp(landmarks);
+      this.updatePalmUp(metrics, now);
+      if (!this.video) return;
+      if (now - this.lastUiUpdate >= 100) {
+        this.lastUiUpdate = now;
+        this.emitStatus(true, null, metrics);
+      }
       return;
     }
 
@@ -201,12 +250,11 @@ export class GestureDetector {
     // 用手掌尺寸归一化，远近不同也能保持同一阈值
     const ratio = distance3(thumb, index) / handSize;
     this.updateState(ratio, now);
-    // onUnpinch 回调可能已经停止识别（首次触发后不再受手势影响）
     if (!this.video) return;
 
     if (now - this.lastUiUpdate >= 100) {
       this.lastUiUpdate = now;
-      this.emitStatus(true, ratio);
+      this.emitStatus(true, ratio, null);
     }
   }
 
@@ -263,10 +311,67 @@ export class GestureDetector {
     }
   }
 
-  emitStatus(handDetected, ratio) {
-    if (CONFIG.debug && handDetected) {
-      console.debug('[gesture] ratio=', ratio.toFixed(3), 'state=', this.state);
+  /**
+   * “手放平、手心向上”的代理判定：
+   * 1) 四指（含拇指）伸直；2) 手掌平面大致朝向镜头。
+   * 这是本项目对“吹屏幕”的就地假设，阈值都可在 config.js 调整。
+   */
+  analyzePalmUp(lm) {
+    const wrist = lm[0];
+    const extendRatio = this.config.fingerExtendRatio;
+    const pairs = [[5, 6, 8], [9, 10, 12], [13, 14, 16], [17, 18, 20]];
+    let extended = 0;
+    for (let i = 0; i < pairs.length; i++) {
+      const mcp = lm[pairs[i][0]];
+      const tip = lm[pairs[i][2]];
+      const denom = Math.max(distance3(mcp, wrist), 1e-4);
+      if (distance3(tip, wrist) / denom >= extendRatio) extended += 1;
     }
-    this.onStatus({ handDetected: handDetected, ratio: ratio, state: this.state });
+    const thumbDenom = Math.max(distance3(lm[2], wrist), 1e-4);
+    if (distance3(lm[4], wrist) / thumbDenom >= extendRatio) extended += 1;
+
+    const a = sub3(lm[5], wrist);
+    const b = sub3(lm[17], wrist);
+    const n = cross3(a, b);
+    const length = Math.hypot(n.x, n.y, n.z) || 1e-4;
+    const facing = Math.abs(n.z) / length;
+
+    return { extended: extended, facing: facing, progress: 0 };
+  }
+
+  updatePalmUp(metrics, now) {
+    const ok = metrics.extended >= 4 && metrics.facing >= this.config.palmFacingMin;
+    if (!ok) {
+      this.palmUpSince = 0;
+      this.state = 'searching';
+      return;
+    }
+    if (this.palmUpFired) return;
+
+    if (!this.palmUpSince) this.palmUpSince = now;
+    const elapsed = now - this.palmUpSince;
+    metrics.progress = Math.min(1, elapsed / this.config.palmUpHoldMs);
+    this.state = 'holding';
+
+    if (elapsed >= this.config.palmUpHoldMs) {
+      this.palmUpFired = true;
+      this.state = 'blown';
+      this.onPalmUp();
+    }
+  }
+
+  emitStatus(handDetected, ratio, metrics) {
+    const m = metrics || { extended: 0, facing: 0, progress: 0 };
+    const payload = {
+      handDetected: handDetected,
+      ratio: ratio,
+      state: this.state,
+      mode: this.mode,
+      extended: m.extended,
+      facing: m.facing,
+      progress: m.progress || 0,
+    };
+    if (CONFIG.debug && handDetected) console.debug('[gesture] status=', payload);
+    this.onStatus(payload);
   }
 }
