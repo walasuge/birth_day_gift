@@ -9,6 +9,7 @@
   --muted: rgba(247, 245, 255, 0.62);
   --gold: #ffd76a;
   --pink: #ff7ab6;
+  --halo-size: min(88vw, 420px);
 }
 
 * { box-sizing: border-box; }
@@ -37,6 +38,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
+  padding: 22px 20px 20px; /* 不支持 env() 的浏览器回退 */
   padding:
     calc(env(safe-area-inset-top) + 22px)
     calc(env(safe-area-inset-right) + 20px)
@@ -63,6 +65,7 @@ body {
 
 /* ---------- 舞台 ---------- */
 .stage {
+  position: relative;
   flex: 1 1 auto;
   width: 100%;
   min-height: 320px;
@@ -75,8 +78,11 @@ body {
 
 .halo {
   position: absolute;
-  width: min(88vw, 420px);
-  aspect-ratio: 1;
+  top: 50%; left: 50%;
+  width: var(--halo-size);
+  height: var(--halo-size);
+  margin-top: calc(var(--halo-size) * -0.5);
+  margin-left: calc(var(--halo-size) * -0.5);
   border-radius: 50%;
   background: radial-gradient(circle, rgba(255, 215, 106, 0.22), transparent 68%);
   filter: blur(8px);
@@ -239,6 +245,7 @@ body {
 /* ---------- 摄像头小窗 ---------- */
 .camera-preview {
   position: fixed;
+  right: 16px; bottom: 16px; /* 回退 */
   right: calc(env(safe-area-inset-right) + 16px);
   bottom: calc(env(safe-area-inset-bottom) + 16px);
   width: 96px; height: 96px;
