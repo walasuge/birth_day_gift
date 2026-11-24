@@ -11,7 +11,7 @@ const el = {
   scrubLabel: document.getElementById('scrubLabel'),
   climax: document.getElementById('climax'),
   caption: document.getElementById('stageCaption'),
-  startButton: document.getElementById('startButton'),
+  controls: document.getElementById('controls'),
   stopButton: document.getElementById('stopButton'),
   testButton: document.getElementById('testButton'),
   testFinalButton: document.getElementById('testFinalButton'),
@@ -54,11 +54,12 @@ const player = new AnimationPlayer(
   },
 ).init(CONFIG);
 
-// 每个关键节点只触发一次；重新点击“开启摄像头”会开启新一轮会话
+// 每个关键节点只触发一次
 let hasUnpinched = false;
 let hasBlown = false;
 let trackingEnabled = false; // 松开捏合后暂停距离跟踪，直到重新捏合设定新原点
 let hasBeyondMax = false;
+let debugVisible = false;
 
 function setStatus(text, isError) {
   el.status.textContent = text;
@@ -71,9 +72,10 @@ function setBadge(state, text, suffix) {
   el.gestureRatio.textContent = suffix || '';
 }
 
-function setBusy(busy) {
-  el.startButton.disabled = busy;
-  el.startButton.textContent = busy ? '正在准备…' : (camera.stream ? '重新开启摄像头' : '开启摄像头');
+/** 按 T 显示/隐藏调试面板、状态栏与摄像头小窗 */
+function applyDebugVisibility() {
+  el.controls.hidden = !debugVisible;
+  el.cameraPreview.hidden = !debugVisible || !camera.stream;
   el.stopButton.hidden = !camera.stream;
 }
 
@@ -140,7 +142,8 @@ function handleGestureStatus(info) {
   setBadge(info.state, labels[info.state] || labels.searching, '距离比 ' + info.ratio.toFixed(2));
 }
 
-el.startButton.addEventListener('click', async () => {
+/** 页面加载即自动请求摄像头权限并开始识别，无需点击按钮 */
+async function startSession() {
   hasUnpinched = false;
   hasBlown = false;
   trackingEnabled = false;
@@ -149,11 +152,12 @@ el.startButton.addEventListener('click', async () => {
   showOriginHint(false);
   showScrubControl(false);
   player.reset();
-  setBusy(true);
+  applyDebugVisibility();
   setStatus('正在请求摄像头权限…');
 
   try {
     await camera.start();
+    applyDebugVisibility();
     setStatus('摄像头已开启，正在加载手势识别模型…');
     await detector.load();
 
@@ -167,7 +171,6 @@ el.startButton.addEventListener('click', async () => {
         detector.setMode('tube');
         showBlowHint(true);
         setStatus('请对着屏幕吹气：拇指与食指捏合成筒口，四指卷曲围成筒，保持 3 秒');
-        setBusy(false);
       },
       onTube: () => {
         if (hasBlown) return;
@@ -179,9 +182,8 @@ el.startButton.addEventListener('click', async () => {
         detector.setMode('origin');
         setBadge('hand', '请松开后再捏合，设定原点');
         setStatus('请捏合拇指与食指设定原点，然后移动捏合点控制第三段动画');
-        setBusy(false);
       },
-      onOrigin: (point) => {
+      onOrigin: () => {
         if (hasBeyondMax) return;
         trackingEnabled = true;
         showOriginHint(false);
@@ -207,9 +209,9 @@ el.startButton.addEventListener('click', async () => {
         player.playClimax();
         detector.stop();
         if (CONFIG.gesture.stopCameraAfterBeyondMax) camera.stop();
+        applyDebugVisibility();
         setBadge('unpinched', '已超过最大距离 · 识别已关闭');
         setStatus('已超过最大距离，正在播放第四段动画');
-        setBusy(false);
       },
       onStatus: handleGestureStatus,
       onError: (error) => {
@@ -225,10 +227,9 @@ el.startButton.addEventListener('click', async () => {
     setStatus(Camera.describeError(error), true);
     setBadge('idle', '未检测到手');
     camera.stop();
-  } finally {
-    setBusy(false);
+    applyDebugVisibility();
   }
-});
+}
 
 el.stopButton.addEventListener('click', () => {
   detector.stop();
@@ -238,10 +239,10 @@ el.stopButton.addEventListener('click', () => {
   showScrubControl(false);
   setBadge('idle', '未检测到手');
   setStatus('摄像头已关闭');
-  setBusy(false);
+  applyDebugVisibility();
 });
 
-// 无摄像头时也能验证五段动画流程
+// 无摄像头时也能验证五段动画流程（先按 T 打开调试面板）
 el.testButton.addEventListener('click', () => {
   if (player.playOnce()) setStatus('手动测试：第一段动画已启动');
 });
@@ -275,7 +276,16 @@ el.testClimaxButton.addEventListener('click', () => {
   }
 });
 
+window.addEventListener('keydown', (event) => {
+  if (event.key !== 't' && event.key !== 'T') return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  debugVisible = !debugVisible;
+  applyDebugVisibility();
+});
+
 window.addEventListener('pagehide', () => {
   detector.stop();
   camera.stop();
 });
+
+startSession();

@@ -59,7 +59,7 @@ export class Camera {
       await this.video.play().catch(() => {});
     }
 
-    this.preview.hidden = !CONFIG.camera.showPreview;
+    // 预览窗的显示与否由 main.js 的 T 键调试开关统一控制，这里不改动 hidden 状态
     return stream;
   }
 

@@ -8,7 +8,7 @@ export const CONFIG = {
     width: 1280,
     height: 720,
     frameRate: 30,
-    showPreview: true, // 右下角小圆窗，方便对准手势
+    // 预览小窗默认隐藏，按 T 键切换调试面板时显示
   },
 
   gesture: {
