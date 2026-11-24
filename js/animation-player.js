@@ -1,7 +1,7 @@
 /**
  * 动画状态机（两段）：
  *   idle → intro → loop  （第一次 unpinch 后）
- *        → finalIntro → finalLoop  （吹气/手心向上保持 3 秒后）
+ *        → finalIntro → finalLoop  （吹气/单手筒状保持 3 秒后）
  * 具体视觉由 css/style.css 的 keyframes 负责，替换动画时无需改动这里。
  */
 export class AnimationPlayer {

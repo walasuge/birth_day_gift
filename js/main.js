@@ -63,17 +63,17 @@ function showBlowHint(show) {
 }
 
 function handleGestureStatus(info) {
-  if (info.mode === 'palmUp') {
+  if (info.mode === 'tube') {
     el.holdFill.style.width = Math.round(info.progress * 100) + '%';
     if (!info.handDetected) {
       setBadge('idle', '未检测到手');
     } else if (info.state === 'blown' || hasBlown) {
       setBadge('unpinched', '已识别吹气 ✦');
     } else if (info.state === 'holding') {
-      const seconds = (info.progress * CONFIG.gesture.palmUpHoldMs / 1000).toFixed(1);
-      setBadge('hand', '保持手心向上…', seconds + 's / 3s');
+      const seconds = (info.progress * CONFIG.gesture.tubeHoldMs / 1000).toFixed(1);
+      setBadge('hand', '保持筒状…', seconds + 's / 3s');
     } else {
-      setBadge('hand', '请放平手掌、手心向上');
+      setBadge('hand', '请做筒状：食指拇指捏合，三指伸直并拢');
     }
     return;
   }
@@ -109,13 +109,13 @@ el.startButton.addEventListener('click', async () => {
         if (hasUnpinched) return;
         hasUnpinched = true;
         player.playOnce();
-        // 继续识别，切换到“吹屏幕”代理手势
-        detector.setMode('palmUp');
+        // 继续识别，切换到“吹屏幕”代理手势：单手筒状
+        detector.setMode('tube');
         showBlowHint(true);
-        setStatus('请对着屏幕吹气：保持手放平、手心向上 3 秒');
+        setStatus('请对着屏幕吹气：食指与拇指捏合，其余三指伸直并拢，保持 3 秒');
         setBusy(false);
       },
-      onPalmUp: () => {
+      onTube: () => {
         if (hasBlown) return;
         hasBlown = true;
         player.playFinal();

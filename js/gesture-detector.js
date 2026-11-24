@@ -18,18 +18,30 @@ function sub3(a, b) {
   };
 }
 
-function cross3(a, b) {
-  return {
-    x: a.y * b.z - a.z * b.y,
-    y: a.z * b.x - a.x * b.z,
-    z: a.x * b.y - a.y * b.x,
-  };
+function dot3(a, b) {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+function unit(v) {
+  const len = Math.hypot(v.x, v.y, v.z) || 1e-4;
+  return { x: v.x / len, y: v.y / len, z: v.z / len };
+}
+
+function maxPairDistance(points) {
+  let max = 0;
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      max = Math.max(max, distance3(points[i], points[j]));
+    }
+  }
+  return max;
 }
 
 /**
  * 手势识别模块，支持两个阶段：
- *   pinch   —— 捏合后松开（onUnpinch）
- *   palmUp  —— 手放平、手心向上保持 3 秒，作为“吹屏幕”的代理（onPalmUp）
+ *   pinch —— 捏合后松开（onUnpinch）
+ *   tube  —— 单手筒状：食指与拇指捏合，其余三指伸直并拢，保持 3 秒（onTube）
+ *            作为“对着屏幕吹气”的代理手势
  * 对外接口：load() / start(video, handlers) / setMode() / stop() / close()
  */
 export class GestureDetector {
@@ -41,9 +53,11 @@ export class GestureDetector {
       pinchExitRatio: c.pinchExitRatio != null ? c.pinchExitRatio : 0.52,
       stableFrames: c.stableFrames != null ? c.stableFrames : 3,
       cooldownMs: c.cooldownMs != null ? c.cooldownMs : 1200,
-      palmUpHoldMs: c.palmUpHoldMs || 3000,
+      tubeHoldMs: c.tubeHoldMs || 3000,
+      tubePinchRatio: c.tubePinchRatio || 0.4,
       fingerExtendRatio: c.fingerExtendRatio || 1.2,
-      palmFacingMin: c.palmFacingMin || 0.55,
+      tubeParallelMin: c.tubeParallelMin || 0.8,
+      tubeBundleMax: c.tubeBundleMax || 1.5,
       delegate: c.delegate || 'CPU',
       processWidth: c.processWidth || 640,
       processHeight: c.processHeight || 480,
@@ -63,8 +77,8 @@ export class GestureDetector {
     this.pinchFrames = 0;
     this.releaseFrames = 0;
     this.lastTriggerAt = 0;
-    this.palmUpSince = 0;
-    this.palmUpFired = false;
+    this.tubeSince = 0;
+    this.tubeFired = false;
     this.recovering = false;
     this.detectionErrors = 0;
     this.recoveryAttempts = 0;
@@ -72,7 +86,7 @@ export class GestureDetector {
     this.canvas = null;
     this.ctx = null;
     this.onUnpinch = function () {};
-    this.onPalmUp = function () {};
+    this.onTube = function () {};
     this.onStatus = function () {};
     this.onError = function () {};
     this.tick = this.tick.bind(this);
@@ -135,7 +149,7 @@ export class GestureDetector {
     this.mode = (handlers && handlers.mode) || 'pinch';
     if (handlers) {
       if (handlers.onUnpinch) this.onUnpinch = handlers.onUnpinch;
-      if (handlers.onPalmUp) this.onPalmUp = handlers.onPalmUp;
+      if (handlers.onTube) this.onTube = handlers.onTube;
       if (handlers.onStatus) this.onStatus = handlers.onStatus;
       if (handlers.onError) this.onError = handlers.onError;
     }
@@ -147,9 +161,9 @@ export class GestureDetector {
     this.tick();
   }
 
-  /** 切换识别目标：pinch → palmUp。保留同一 landmarker 与视频流。 */
+  /** 切换识别目标：pinch → tube。保留同一 landmarker 与视频流。 */
   setMode(mode) {
-    if (mode !== 'pinch' && mode !== 'palmUp') return;
+    if (mode !== 'pinch' && mode !== 'tube') return;
     this.mode = mode;
     this.resetState();
     this.lastUiUpdate = 0;
@@ -176,8 +190,8 @@ export class GestureDetector {
     this.state = 'searching';
     this.pinchFrames = 0;
     this.releaseFrames = 0;
-    this.palmUpSince = 0;
-    this.palmUpFired = false;
+    this.tubeSince = 0;
+    this.tubeFired = false;
     this.lastUiUpdate = 0;
   }
 
@@ -224,14 +238,14 @@ export class GestureDetector {
       this.state = 'searching';
       this.pinchFrames = 0;
       this.releaseFrames = 0;
-      this.palmUpSince = 0;
+      this.tubeSince = 0;
       this.emitStatus(false, null, null);
       return;
     }
 
-    if (this.mode === 'palmUp') {
-      const metrics = this.analyzePalmUp(landmarks);
-      this.updatePalmUp(metrics, now);
+    if (this.mode === 'tube') {
+      const metrics = this.analyzeTube(landmarks);
+      this.updateTube(metrics, now);
       if (!this.video) return;
       if (now - this.lastUiUpdate >= 100) {
         this.lastUiUpdate = now;
@@ -312,63 +326,84 @@ export class GestureDetector {
   }
 
   /**
-   * “手放平、手心向上”的代理判定：
-   * 1) 四指（含拇指）伸直；2) 手掌平面大致朝向镜头。
-   * 这是本项目对“吹屏幕”的就地假设，阈值都可在 config.js 调整。
+   * “单手筒状”判定（食指与拇指捏合成筒口，其余三指伸直并拢成筒身）：
+   * 1) 食指尖(8)与拇指尖(4)靠近；
+   * 2) 中指/无名指/小指伸直；
+   * 3) 这三根手指方向大致平行；
+   * 4) 这三根手指指尖间距不超过指根间距的若干倍（并拢而非张开）。
+   * 所有阈值都可在 config.js 调整，便于实测校准。
    */
-  analyzePalmUp(lm) {
+  analyzeTube(lm) {
+    const c = this.config;
     const wrist = lm[0];
-    const extendRatio = this.config.fingerExtendRatio;
-    const pairs = [[5, 6, 8], [9, 10, 12], [13, 14, 16], [17, 18, 20]];
+    const handSize = Math.max(distance3(wrist, lm[9]), 1e-4);
+
+    // 1) 食指与拇指捏合（筒口）
+    const pinchRatio = distance3(lm[4], lm[8]) / handSize;
+
+    // 2) 中指(9→12) / 无名指(13→16) / 小指(17→20) 伸直，同时记录指向
+    const mcpIdx = [9, 13, 17];
+    const tipIdx = [12, 16, 20];
     let extended = 0;
-    for (let i = 0; i < pairs.length; i++) {
-      const mcp = lm[pairs[i][0]];
-      const tip = lm[pairs[i][2]];
+    const dirs = [];
+    for (let i = 0; i < 3; i++) {
+      const mcp = lm[mcpIdx[i]];
+      const tip = lm[tipIdx[i]];
       const denom = Math.max(distance3(mcp, wrist), 1e-4);
-      if (distance3(tip, wrist) / denom >= extendRatio) extended += 1;
+      if (distance3(tip, wrist) / denom >= c.fingerExtendRatio) extended += 1;
+      dirs.push(unit(sub3(tip, mcp)));
     }
-    const thumbDenom = Math.max(distance3(lm[2], wrist), 1e-4);
-    if (distance3(lm[4], wrist) / thumbDenom >= extendRatio) extended += 1;
 
-    const a = sub3(lm[5], wrist);
-    const b = sub3(lm[17], wrist);
-    const n = cross3(a, b);
-    const length = Math.hypot(n.x, n.y, n.z) || 1e-4;
-    const facing = Math.abs(n.z) / length;
+    // 3) 平行度：三指方向两两余弦相似度取平均（1 = 完全同向）
+    const parallel = (
+      dot3(dirs[0], dirs[1]) + dot3(dirs[0], dirs[2]) + dot3(dirs[1], dirs[2])
+    ) / 3;
 
-    return { extended: extended, facing: facing, progress: 0 };
+    // 4) 并拢度：指尖最大间距 / 指根最大间距（≤1 表示收拢，越大越张开）
+    const mcpSpread = maxPairDistance([lm[9], lm[13], lm[17]]);
+    const tipSpread = maxPairDistance([lm[12], lm[16], lm[20]]);
+    const bundle = tipSpread / Math.max(mcpSpread, 1e-4);
+
+    return { pinchRatio, extended, parallel, bundle, progress: 0 };
   }
 
-  updatePalmUp(metrics, now) {
-    const ok = metrics.extended >= 4 && metrics.facing >= this.config.palmFacingMin;
+  updateTube(metrics, now) {
+    const c = this.config;
+    const ok = metrics.pinchRatio <= c.tubePinchRatio
+      && metrics.extended >= 3
+      && metrics.parallel >= c.tubeParallelMin
+      && metrics.bundle <= c.tubeBundleMax;
+
     if (!ok) {
-      this.palmUpSince = 0;
+      this.tubeSince = 0;
       this.state = 'searching';
       return;
     }
-    if (this.palmUpFired) return;
+    if (this.tubeFired) return;
 
-    if (!this.palmUpSince) this.palmUpSince = now;
-    const elapsed = now - this.palmUpSince;
-    metrics.progress = Math.min(1, elapsed / this.config.palmUpHoldMs);
+    if (!this.tubeSince) this.tubeSince = now;
+    const elapsed = now - this.tubeSince;
+    metrics.progress = Math.min(1, elapsed / c.tubeHoldMs);
     this.state = 'holding';
 
-    if (elapsed >= this.config.palmUpHoldMs) {
-      this.palmUpFired = true;
+    if (elapsed >= c.tubeHoldMs) {
+      this.tubeFired = true;
       this.state = 'blown';
-      this.onPalmUp();
+      this.onTube();
     }
   }
 
   emitStatus(handDetected, ratio, metrics) {
-    const m = metrics || { extended: 0, facing: 0, progress: 0 };
+    const m = metrics || { extended: 0, parallel: 0, bundle: 0, pinchRatio: 1, progress: 0 };
     const payload = {
       handDetected: handDetected,
       ratio: ratio,
       state: this.state,
       mode: this.mode,
+      pinchRatio: m.pinchRatio,
       extended: m.extended,
-      facing: m.facing,
+      parallel: m.parallel,
+      bundle: m.bundle,
       progress: m.progress || 0,
     };
     if (CONFIG.debug && handDetected) console.debug('[gesture] status=', payload);
