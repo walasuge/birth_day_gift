@@ -10,38 +10,23 @@ function distance3(a, b) {
   return Math.hypot(dx, dy, dz);
 }
 
-function sub3(a, b) {
-  return {
-    x: a.x - b.x,
-    y: a.y - b.y,
-    z: (a.z || 0) - (b.z || 0),
-  };
-}
-
-function dot3(a, b) {
-  return a.x * b.x + a.y * b.y + a.z * b.z;
-}
-
-function unit(v) {
-  const len = Math.hypot(v.x, v.y, v.z) || 1e-4;
-  return { x: v.x / len, y: v.y / len, z: v.z / len };
-}
-
-function maxPairDistance(points) {
-  let max = 0;
-  for (let i = 0; i < points.length; i++) {
-    for (let j = i + 1; j < points.length; j++) {
-      max = Math.max(max, distance3(points[i], points[j]));
-    }
-  }
-  return max;
+/**
+ * 手指卷曲度：指尖到指根直线距离 / 三段指节长度之和。
+ * 伸直时≈1；越卷曲越小（指尖回弯靠近指根）。
+ * 用它来区分“围成筒的卷曲”与“伸直并拢 / 握拳”。
+ */
+function fingerCurl(lm, mcp, pip, dip, tip) {
+  const total = distance3(lm[mcp], lm[pip])
+    + distance3(lm[pip], lm[dip])
+    + distance3(lm[dip], lm[tip]);
+  return distance3(lm[mcp], lm[tip]) / Math.max(total, 1e-4);
 }
 
 /**
  * 手势识别模块，支持两个阶段：
  *   pinch —— 捏合后松开（onUnpinch）
- *   tube  —— 单手筒状：食指与拇指捏合，其余三指伸直并拢，保持 3 秒（onTube）
- *            作为“对着屏幕吹气”的代理手势
+ *   tube  —— 单手筒状：拇指与食指捏合成筒口，其余各指像食指一样卷曲围成筒身，
+ *            保持 3 秒作为“对着屏幕吹气”的代理（onTube）
  * 对外接口：load() / start(video, handlers) / setMode() / stop() / close()
  */
 export class GestureDetector {
@@ -54,10 +39,9 @@ export class GestureDetector {
       stableFrames: c.stableFrames != null ? c.stableFrames : 3,
       cooldownMs: c.cooldownMs != null ? c.cooldownMs : 1200,
       tubeHoldMs: c.tubeHoldMs || 3000,
-      tubePinchRatio: c.tubePinchRatio || 0.4,
-      fingerExtendRatio: c.fingerExtendRatio || 1.2,
-      tubeParallelMin: c.tubeParallelMin || 0.8,
-      tubeBundleMax: c.tubeBundleMax || 1.5,
+      tubePinchRatio: c.tubePinchRatio || 0.45,
+      tubeCurlMin: c.tubeCurlMin || 0.45,
+      tubeCurlMax: c.tubeCurlMax || 0.85,
       delegate: c.delegate || 'CPU',
       processWidth: c.processWidth || 640,
       processHeight: c.processHeight || 480,
@@ -326,53 +310,43 @@ export class GestureDetector {
   }
 
   /**
-   * “单手筒状”判定（食指与拇指捏合成筒口，其余三指伸直并拢成筒身）：
-   * 1) 食指尖(8)与拇指尖(4)靠近；
-   * 2) 中指/无名指/小指伸直；
-   * 3) 这三根手指方向大致平行；
-   * 4) 这三根手指指尖间距不超过指根间距的若干倍（并拢而非张开）。
-   * 所有阈值都可在 config.js 调整，便于实测校准。
+   * “单手筒状”的判定：
+   *   从正面看，拇指与食指指尖相接合成筒口；食指、中指、无名指、小指
+   *   都像食指一样适度卷曲，围出一个圆环（筒身），而不是伸直并拢或握拳。
+   *
+   * 量化方式：
+   *   1) pinchRatio = 拇指尖(4)与食指尖(8)距离 / 手掌尺寸 —— 筒口是否闭合；
+   *   2) 四指各自的 fingerCurl —— 越接近 0 卷曲越厉害，1 为伸直；
+   *      要求全部卷曲（maxCurl ≤ tubeCurlMax），但不能是握拳（minCurl ≥ tubeCurlMin）。
+   * 阈值都可在 config.js 调整。
    */
   analyzeTube(lm) {
     const c = this.config;
     const wrist = lm[0];
     const handSize = Math.max(distance3(wrist, lm[9]), 1e-4);
 
-    // 1) 食指与拇指捏合（筒口）
+    // 1) 筒口：拇指尖与食指尖相接
     const pinchRatio = distance3(lm[4], lm[8]) / handSize;
 
-    // 2) 中指(9→12) / 无名指(13→16) / 小指(17→20) 伸直，同时记录指向
-    const mcpIdx = [9, 13, 17];
-    const tipIdx = [12, 16, 20];
-    let extended = 0;
-    const dirs = [];
-    for (let i = 0; i < 3; i++) {
-      const mcp = lm[mcpIdx[i]];
-      const tip = lm[tipIdx[i]];
-      const denom = Math.max(distance3(mcp, wrist), 1e-4);
-      if (distance3(tip, wrist) / denom >= c.fingerExtendRatio) extended += 1;
-      dirs.push(unit(sub3(tip, mcp)));
-    }
+    // 2) 四指卷曲度：食指(5,6,7,8) / 中指(9,10,11,12) / 无名指(13,14,15,16) / 小指(17,18,19,20)
+    const curls = [
+      fingerCurl(lm, 5, 6, 7, 8),
+      fingerCurl(lm, 9, 10, 11, 12),
+      fingerCurl(lm, 13, 14, 15, 16),
+      fingerCurl(lm, 17, 18, 19, 20),
+    ];
+    const maxCurl = Math.max.apply(null, curls);
+    const minCurl = Math.min.apply(null, curls);
+    const avgCurl = curls.reduce((a, b) => a + b, 0) / curls.length;
 
-    // 3) 平行度：三指方向两两余弦相似度取平均（1 = 完全同向）
-    const parallel = (
-      dot3(dirs[0], dirs[1]) + dot3(dirs[0], dirs[2]) + dot3(dirs[1], dirs[2])
-    ) / 3;
-
-    // 4) 并拢度：指尖最大间距 / 指根最大间距（≤1 表示收拢，越大越张开）
-    const mcpSpread = maxPairDistance([lm[9], lm[13], lm[17]]);
-    const tipSpread = maxPairDistance([lm[12], lm[16], lm[20]]);
-    const bundle = tipSpread / Math.max(mcpSpread, 1e-4);
-
-    return { pinchRatio, extended, parallel, bundle, progress: 0 };
+    return { pinchRatio, curls, maxCurl, minCurl, avgCurl, progress: 0 };
   }
 
   updateTube(metrics, now) {
     const c = this.config;
     const ok = metrics.pinchRatio <= c.tubePinchRatio
-      && metrics.extended >= 3
-      && metrics.parallel >= c.tubeParallelMin
-      && metrics.bundle <= c.tubeBundleMax;
+      && metrics.maxCurl <= c.tubeCurlMax
+      && metrics.minCurl >= c.tubeCurlMin;
 
     if (!ok) {
       this.tubeSince = 0;
@@ -394,16 +368,17 @@ export class GestureDetector {
   }
 
   emitStatus(handDetected, ratio, metrics) {
-    const m = metrics || { extended: 0, parallel: 0, bundle: 0, pinchRatio: 1, progress: 0 };
+    const m = metrics || { pinchRatio: 1, curls: [], maxCurl: 1, minCurl: 1, avgCurl: 1, progress: 0 };
     const payload = {
       handDetected: handDetected,
       ratio: ratio,
       state: this.state,
       mode: this.mode,
       pinchRatio: m.pinchRatio,
-      extended: m.extended,
-      parallel: m.parallel,
-      bundle: m.bundle,
+      curls: m.curls,
+      maxCurl: m.maxCurl,
+      minCurl: m.minCurl,
+      avgCurl: m.avgCurl,
       progress: m.progress || 0,
     };
     if (CONFIG.debug && handDetected) console.debug('[gesture] status=', payload);

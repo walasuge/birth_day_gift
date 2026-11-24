@@ -73,7 +73,7 @@ function handleGestureStatus(info) {
       const seconds = (info.progress * CONFIG.gesture.tubeHoldMs / 1000).toFixed(1);
       setBadge('hand', '保持筒状…', seconds + 's / 3s');
     } else {
-      setBadge('hand', '请做筒状：食指拇指捏合，三指伸直并拢');
+      setBadge('hand', '请做筒状：拇指食指捏合，四指卷曲');
     }
     return;
   }
@@ -112,7 +112,7 @@ el.startButton.addEventListener('click', async () => {
         // 继续识别，切换到“吹屏幕”代理手势：单手筒状
         detector.setMode('tube');
         showBlowHint(true);
-        setStatus('请对着屏幕吹气：食指与拇指捏合，其余三指伸直并拢，保持 3 秒');
+        setStatus('请对着屏幕吹气：拇指与食指捏合成筒口，四指卷曲围成筒，保持 3 秒');
         setBusy(false);
       },
       onTube: () => {
