@@ -28,8 +28,10 @@ function fingerCurl(lm, mcp, pip, dip, tip) {
  *   tube   —— 单手筒状：拇指与食指捏合成筒口，四指卷曲围成筒身，
  *             保持 3 秒作为“对着屏幕吹气”的代理（onTube）→ 第二段
  *   origin —— 重新捏合记录原点（onOrigin），随后按食指指尖与原点的距离
- *             线性输出 0~1 进度（onTrack）→ 第三段；超过最大距离时
- *             只触发一次 onBeyondMax → 第四/五段
+ *             线性输出 0~1 进度（onTrack）→ 第三段；移动中松开捏合时
+ *             触发 onOriginRelease（动画倒退到首帧并暂停跟踪），再次捏合
+ *             会以新位置为原点重新开始；超过最大距离时只触发一次
+ *             onBeyondMax → 第四/五段
  * 对外接口：load() / start(video, handlers) / setMode() / stop() / close()
  */
 export class GestureDetector {
@@ -46,7 +48,7 @@ export class GestureDetector {
       tubeCurlMin: c.tubeCurlMin || 0.45,
       tubeCurlMax: c.tubeCurlMax || 0.85,
       originPinchRatio: c.originPinchRatio || 0.38,
-      originMaxDistance: c.originMaxDistance || 0.55,
+      originMaxDistance: c.originMaxDistance || 0.33,
       originNeedReleaseFirst: c.originNeedReleaseFirst !== false,
       delegate: c.delegate || 'CPU',
       processWidth: c.processWidth || 640,
@@ -73,6 +75,8 @@ export class GestureDetector {
     this.origin = null;
     this.originSet = false;
     this.originAwaitingRelease = false;
+    this.originLocked = false; // 松开后等待重新捏合，期间手的位置不影响进度
+    this.originReleaseFrames = 0;
     this.originProgress = 0;
     this.beyondMaxFired = false;
     this.lastOriginMetrics = null;
@@ -85,6 +89,7 @@ export class GestureDetector {
     this.onUnpinch = function () {};
     this.onTube = function () {};
     this.onOrigin = function () {};
+    this.onOriginRelease = function () {};
     this.onTrack = function () {};
     this.onBeyondMax = function () {};
     this.onStatus = function () {};
@@ -151,6 +156,7 @@ export class GestureDetector {
       if (handlers.onUnpinch) this.onUnpinch = handlers.onUnpinch;
       if (handlers.onTube) this.onTube = handlers.onTube;
       if (handlers.onOrigin) this.onOrigin = handlers.onOrigin;
+      if (handlers.onOriginRelease) this.onOriginRelease = handlers.onOriginRelease;
       if (handlers.onTrack) this.onTrack = handlers.onTrack;
       if (handlers.onBeyondMax) this.onBeyondMax = handlers.onBeyondMax;
       if (handlers.onStatus) this.onStatus = handlers.onStatus;
@@ -198,6 +204,8 @@ export class GestureDetector {
     this.origin = null;
     this.originSet = false;
     this.originAwaitingRelease = !this.config.originNeedReleaseFirst;
+    this.originLocked = false;
+    this.originReleaseFrames = 0;
     this.originProgress = 0;
     this.beyondMaxFired = false;
     this.lastOriginMetrics = null;
@@ -425,6 +433,8 @@ export class GestureDetector {
    *   B) 跟踪距离：当前食指指尖与原点的屏幕平面距离 ÷ originMaxDistance = 0~1 进度。
    *      距离用 aspect 修正 x，保证水平/垂直移动得到同样的度量（单位：画面高度比例）。
    *      距离 ≥ originMaxDistance 时只触发一次 onBeyondMax。
+   *   C) 跟踪中松开捏合：停止响应手的位置并触发 onOriginRelease（动画快速倒退到首帧）；
+   *      此后必须重新捏合，新捏合点成为新原点，进度从 0 重新开始。
    */
   updateOrigin(lm, now) {
     const c = this.config;
@@ -434,6 +444,20 @@ export class GestureDetector {
     const pinchRatio = distance3(lm[4], lm[8]) / handSize;
 
     if (!this.originSet) {
+      // 松开后等待重新捏合：手的位置不再影响进度，新捏合点成为新原点
+      if (this.originLocked) {
+        if (pinchRatio <= c.originPinchRatio) {
+          this.pinchFrames += 1;
+          if (this.pinchFrames >= c.stableFrames) this.setOrigin(pinchRatio, lm[8]);
+        } else {
+          this.pinchFrames = 0;
+          this.state = 'originReleased';
+          this.setOriginMetrics(pinchRatio, 0, false, 0);
+        }
+        return;
+      }
+
+      // 首次设定原点前要求先松开，避免筒状姿势直接误设
       if (!this.originAwaitingRelease) {
         if (pinchRatio >= c.pinchExitRatio) {
           this.originAwaitingRelease = true;
@@ -445,13 +469,7 @@ export class GestureDetector {
       }
       if (pinchRatio <= c.originPinchRatio) {
         this.pinchFrames += 1;
-        if (this.pinchFrames >= c.stableFrames) {
-          this.origin = { x: lm[8].x, y: lm[8].y, z: lm[8].z || 0 };
-          this.originSet = true;
-          this.state = 'originReady';
-          this.setOriginMetrics(pinchRatio, 0, true, 0);
-          this.onOrigin(this.origin);
-        }
+        if (this.pinchFrames >= c.stableFrames) this.setOrigin(pinchRatio, lm[8]);
       } else {
         this.pinchFrames = 0;
         this.state = 'searching';
@@ -460,9 +478,17 @@ export class GestureDetector {
       return;
     }
 
+    // 已设定原点：移动中松开捏合 → 停止跟踪，请求动画倒退到首帧
+    if (pinchRatio >= c.pinchExitRatio) {
+      this.originReleaseFrames += 1;
+      if (this.originReleaseFrames >= c.stableFrames) this.releaseOrigin(pinchRatio);
+      return;
+    }
+    this.originReleaseFrames = 0;
+
     const aspect = c.processWidth / c.processHeight;
     const dx = (lm[8].x - this.origin.x) * aspect;
-    const dy = lm[8].y - this.origin.y;
+    const dy = (lm[8].y - this.origin.y);
     const distance = Math.hypot(dx, dy);
     const progress = Math.min(1, distance / c.originMaxDistance);
     this.originProgress = progress;
@@ -479,6 +505,33 @@ export class GestureDetector {
       this.state = 'beyondMax';
       this.onBeyondMax(distance);
     }
+  }
+
+  /** 记录原点（首次或重新捏合），进度归零并通知 UI */
+  setOrigin(pinchRatio, point) {
+    this.origin = { x: point.x, y: point.y, z: point.z || 0 };
+    this.originSet = true;
+    this.originLocked = false;
+    this.pinchFrames = 0;
+    this.originReleaseFrames = 0;
+    this.originProgress = 0;
+    this.beyondMaxFired = false;
+    this.state = 'originReady';
+    this.setOriginMetrics(pinchRatio, 0, true, 0);
+    this.onOrigin(this.origin);
+  }
+
+  /** 松开捏合：清除原点并锁定跟踪，直到下一次捏合 */
+  releaseOrigin(pinchRatio) {
+    this.originSet = false;
+    this.originLocked = true;
+    this.origin = null;
+    this.originProgress = 0;
+    this.pinchFrames = 0;
+    this.originReleaseFrames = 0;
+    this.state = 'originReleased';
+    this.setOriginMetrics(pinchRatio, 0, false, 0);
+    this.onOriginRelease();
   }
 
   emitStatus(handDetected, ratio, metrics) {

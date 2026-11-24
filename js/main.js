@@ -47,13 +47,17 @@ const detector = new GestureDetector(CONFIG.gesture);
 const player = new AnimationPlayer(
   el.stage, el.gift, el.final, el.scrub, el.climax,
   (state) => { el.caption.textContent = CAPTIONS[state] || ''; },
-  { scrubLabel: el.scrubLabel, scrubDurationMs: CONFIG.animation.scrubDurationMs },
+  {
+    scrubLabel: el.scrubLabel,
+    scrubDurationMs: CONFIG.animation.scrubDurationMs,
+    rewindDurationMs: CONFIG.animation.rewindDurationMs,
+  },
 ).init(CONFIG);
 
 // 每个关键节点只触发一次；重新点击“开启摄像头”会开启新一轮会话
 let hasUnpinched = false;
 let hasBlown = false;
-let hasOrigin = false;
+let trackingEnabled = false; // 松开捏合后暂停距离跟踪，直到重新捏合设定新原点
 let hasBeyondMax = false;
 
 function setStatus(text, isError) {
@@ -93,9 +97,11 @@ function showScrubControl(show) {
 function handleGestureStatus(info) {
   if (info.mode === 'origin') {
     if (!info.handDetected) {
-      setBadge('idle', '未检测到手', '距离保持');
+      setBadge('idle', '未检测到手', trackingEnabled ? '距离保持' : '');
     } else if (hasBeyondMax || info.state === 'beyondMax') {
       setBadge('unpinched', '已超过最大距离 ✦');
+    } else if (info.state === 'originReleased') {
+      setBadge('idle', '已松开 · 等待重新捏合');
     } else if (!info.ready) {
       setBadge('hand', '请松开后再捏合，设定原点');
     } else if (info.state === 'originReady' || info.progress < 0.01) {
@@ -137,7 +143,7 @@ function handleGestureStatus(info) {
 el.startButton.addEventListener('click', async () => {
   hasUnpinched = false;
   hasBlown = false;
-  hasOrigin = false;
+  trackingEnabled = false;
   hasBeyondMax = false;
   showBlowHint(false);
   showOriginHint(false);
@@ -176,14 +182,23 @@ el.startButton.addEventListener('click', async () => {
         setBusy(false);
       },
       onOrigin: (point) => {
-        if (hasOrigin || hasBeyondMax) return;
-        hasOrigin = true;
+        if (hasBeyondMax) return;
+        trackingEnabled = true;
         showOriginHint(false);
+        // 重新捏合会以新位置为原点，因此这里会重置进度并取消可能的倒退动画
         player.startScrub();
         setStatus('原点已记录：移动捏合点，离原点越远动画越往后');
       },
+      onOriginRelease: () => {
+        if (hasBeyondMax) return;
+        trackingEnabled = false;
+        player.rewindScrub();
+        el.caption.textContent = '已松开，动画倒退到起点…';
+        setBadge('idle', '已松开 · 等待重新捏合');
+        setStatus('已松开捏合：动画倒退到首帧，请重新捏合以新位置设定原点');
+      },
       onTrack: (progress) => {
-        if (!hasOrigin || hasBeyondMax) return;
+        if (!trackingEnabled || hasBeyondMax) return;
         player.setScrubProgress(progress);
       },
       onBeyondMax: () => {

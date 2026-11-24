@@ -4,7 +4,7 @@
 
 1. 识别到“捏合后松开”（unpinch）→ 第一段动画播放一次并循环尾段；
 2. 随后提示用户“吹屏幕”→ 识别到“单手筒状”（拇指与食指捏合成筒口，食指/中指/无名指/小指四指都像食指一样卷曲围成筒身）并保持 3 秒（本项目对吹气的代理假设）→ 第二段动画播放一次并循环尾段；
-3. 重新捏合拇指与食指，记录该点为**原点**，开始播放第三段动画。**动画进度由食指指尖与原点的距离线性决定**：距离 0 → 第一帧，最大距离 → 最后一帧，50% → 中间帧，依次类推；最大距离是固定值，与动画时长无关；
+3. 重新捏合拇指与食指，记录该点为**原点**，开始播放第三段动画。**动画进度由食指指尖与原点的距离线性决定**：距离 0 → 第一帧，最大距离 → 最后一帧，50% → 中间帧，依次类推；最大距离是固定值（`0.33`，画面高度比例，为最初 `0.55` 的 60%），与动画时长无关。移动过程中若松开捏合，动画会快速倒退到首帧并暂停跟踪；再次捏合时以新位置为原点重新开始；
 4. 距离超过最大值 → 第四段动画播放一次；
 5. 第四段结束 → 第五段动画循环播放。
 
@@ -77,6 +77,10 @@ http://localhost:8000
   第三段动画 SCRUB：保持捏合并移动
        ↓
   距离 ÷ 固定最大距离 = 0~1 进度 → 线性映射到动画时间轴（暂停动画 + 负 delay）
+       ↓ 若中途松开捏合
+  动画快速倒退到首帧（rewindDurationMs），暂停响应手的位置
+       ↓ 重新捏合
+  新捏合点成为新原点，进度归零重新开始
        ↓ 距离 ≥ 最大距离（只触发一次）
 阶段 4
   第四段动画 CLIMAX 播放一次（2.2s）→ animationend
@@ -153,8 +157,8 @@ birthday_gift/
 | `processWidth` / `processHeight` | `640` / `480` | 摄像头帧会先画到固定尺寸的离屏 canvas 再推理，避免分辨率变化引发异常 |
 | `minFrameIntervalMs` | `33` | 推理节流，约 30fps |
 | `originPinchRatio` | `0.38` | 重新捏合设定原点时，拇指尖与食指尖距离 ÷ 手掌尺寸的上限 |
-| `originMaxDistance` | `0.55` | **最大距离固定值**，单位为“画面高度”的比例；距离达到它时第三段到最后一帧并触发第四段，与动画时长无关 |
-| `originNeedReleaseFirst` | `true` | 设定原点前是否要求先松开一次，避免筒状姿势误设原点 |
+| `originMaxDistance` | `0.33` | **最大距离固定值**，单位为“画面高度”的比例（原 `0.55` 的 60%）；距离达到它时第三段到最后一帧并触发第四段，与动画时长无关 |
+| `originNeedReleaseFirst` | `true` | 设定原点前是否要求先松开一次，避免筒状姿势误设原点；松开后重新捏合则直接以新位置为原点 |
 | `stopCameraAfterBeyondMax` | `true` | 超过最大距离后关闭摄像头（识别本身一定会停止）；若关闭，摄像头预览继续保留 |
 
 WebGL 探测：加载模型前会检测浏览器是否可用 WebGL；即使配置了 `delegate: 'GPU'`，在 WebGL 被禁用/受限的环境（例如开启隐私防护的 Brave、部分 WebView）也会自动改用 CPU，避免 `activeTexture` / `memory access out of bounds` 一类错误。CPU 委托不依赖 WebGL，因此 Safari、微信浏览器和手机浏览器都能正常工作。
@@ -162,6 +166,8 @@ WebGL 探测：加载模型前会检测浏览器是否可用 WebGL；即使配�
 阶段 1 的小徽章显示“距离比”；阶段 2 显示保持筒状的 3 秒进度；阶段 3 显示当前距离百分比（0% ~ 100%）。将 `CONFIG.debug` 改为 `true` 可在控制台打印每帧数值（`pinchRatio / curls / maxCurl / minCurl / avgCurl / progress / distance / maxDistance`），据此微调阈值。
 
 **第三阶段的线性映射**：原点 = 捏合瞬间食指指尖(8)的图像归一化坐标。之后每帧计算当前食指指尖与原点的平面距离（x 方向乘 `processWidth / processHeight` 做宽高比修正，单位统一为画面高度比例），`progress = min(1, distance / originMaxDistance)`。动画通过“暂停状态 + `animation-delay = -progress × 动画时长`”精确定位：进度 0 为第一帧，0.5 为中间帧，1 为最后一帧。因此**把占位动画换成任意时长的新动画，最大移动距离仍由 `originMaxDistance` 固定不变**，只是同样的距离对应的时间轴位置不同。
+
+跟踪期间一旦松开捏合（距离比 > `pinchExitRatio`，连续 `stableFrames` 帧），原点被清除、距离跟踪暂停，第三段在 `rewindDurationMs` 内快速倒退到首帧；之后只有重新捏合才会以新位置为原点重新开始，松开期间手的位置不再影响进度。
 
 > 距离用的是 3D 关键点（含 z），并用“手腕(0) → 中指根部(9)”的距离做归一化，所以手离镜头远近不会显著影响阈值。
 > “吹屏幕”的判定是**就地假设**：单手做筒状——拇指与食指指尖相接（筒口），食指、中指、无名指、小指四指都像食指一样卷曲围成圆环（筒身），保持 `tubeHoldMs`。
@@ -176,10 +182,10 @@ WebGL 探测：加载模型前会检测浏览器是否可用 WebGL；即使配�
 
 `animation` 下的七个时长会在运行时写入 CSS 变量：
 `--intro-duration` / `--tail-duration` / `--final-duration` / `--final-tail-duration` /
-`--scrub-duration` / `--climax-duration` / `--endloop-duration`。
+`--scrub-duration` / `--climax-duration` / `--endloop-duration`（另有 JS 参数 `rewindDurationMs = 320ms`，控制松开捏合后的倒退速度）。
 
 注意：`--scrub-duration` 只决定第三段动画的时间轴长度，**不改变手势的最大距离**；
-最大距离始终由 `CONFIG.gesture.originMaxDistance` 决定。
+最大距离始终由 `CONFIG.gesture.originMaxDistance`（当前 `0.33`）决定。
 
 ### 换成真正的动画（替换位置）
 

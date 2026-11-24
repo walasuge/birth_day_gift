@@ -20,6 +20,9 @@ export class AnimationPlayer {
     this.scrubLabel = (options && options.scrubLabel) || null;
     this.onStateChange = onStateChange || function () {};
     this.scrubDurationMs = (options && options.scrubDurationMs) || 3000;
+    this.rewindDurationMs = (options && options.rewindDurationMs) || 320;
+    this.scrubProgress = 0;
+    this.rewindTimer = 0;
     this.state = 'idle'; // idle | intro | loop | finalIntro | finalLoop | scrub | climax | endLoop
   }
 
@@ -89,8 +92,14 @@ export class AnimationPlayer {
     this.setState('finalLoop');
   }
 
+  cancelRewind() {
+    if (this.rewindTimer) clearTimeout(this.rewindTimer);
+    this.rewindTimer = 0;
+  }
+
   /** 进入第三段：动画暂停在第一帧，等待距离驱动 */
   startScrub() {
+    this.cancelRewind();
     this.clearClasses();
     this.stage.classList.add('is-scrub');
     this.setScrubProgress(0);
@@ -107,14 +116,46 @@ export class AnimationPlayer {
     if (this.state !== 'scrub') return false;
     const p = Math.max(0, Math.min(1, Number(progress) || 0));
     this.scrub.style.animationDelay = (-p * this.scrubDurationMs) + 'ms';
+    this.scrubProgress = p;
     const percent = Math.round(p * 100);
     if (this.scrubLabel) this.scrubLabel.textContent = '第三段动画 · 距离 ' + percent + '%';
+    return true;
+  }
+
+  /**
+   * 松开捏合：把第三段动画快速倒退到第一帧。
+   * 仍保持 state='scrub'（场景不变），只是进度在 rewindDurationMs 内平滑回到 0。
+   * 若期间重新捏合，startScrub() 会取消倒退并从新原点开始。
+   */
+  rewindScrub() {
+    if (this.state !== 'scrub') return false;
+    this.cancelRewind();
+    const from = this.scrubProgress;
+    if (from <= 0) {
+      this.setScrubProgress(0);
+      return true;
+    }
+    const start = performance.now();
+    const duration = Math.max(1, this.rewindDurationMs);
+    // 用 setTimeout 而非 rAF：后台标签页/部分 WebView 会抑制 rAF，导致倒退卡住
+    const step = () => {
+      const t = Math.min(1, (performance.now() - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3); // 先快后慢
+      this.setScrubProgress(from * (1 - eased));
+      if (t < 1 && this.state === 'scrub') {
+        this.rewindTimer = setTimeout(step, 16);
+      } else {
+        this.rewindTimer = 0;
+      }
+    };
+    this.rewindTimer = setTimeout(step, 16);
     return true;
   }
 
   /** 超过最大距离：第三段停止，第四段播放一次 */
   playClimax() {
     if (this.state === 'climax' || this.state === 'endLoop') return false;
+    this.cancelRewind();
     this.clearClasses();
     this.stage.classList.add('is-climax');
     this.setState('climax');
@@ -129,7 +170,9 @@ export class AnimationPlayer {
   }
 
   reset() {
+    this.cancelRewind();
     this.clearClasses();
+    this.scrubProgress = 0;
     if (this.scrub) this.scrub.style.animationDelay = '0ms';
     this.setState('idle');
   }

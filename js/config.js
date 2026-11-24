@@ -28,8 +28,9 @@ export const CONFIG = {
 
     // —— 第三阶段：重新捏合设定原点，移动距离驱动第三段动画进度 ——
     originPinchRatio: 0.38, // 与第一阶段相同：拇指食指距离比小于此值视为捏合
-    originMaxDistance: 0.55, // 最大距离，单位为“画面高度”的比例（与动画时长无关，固定值）
+    originMaxDistance: 0.33, // 最大距离，单位为“画面高度”的比例（与动画时长无关，固定值；原 0.55 的 60%）
     originNeedReleaseFirst: true, // 设定原点前是否要求先松开一次（避免筒状姿势直接误设）
+    // 移动中松开捏合：动画快速倒退到首帧，且不再响应手的位置，直到重新捏合设定新原点
 
     // —— 兼容性与性能设置 ——
     delegate: 'CPU', // 'CPU' 最稳；GPU 更快，但个别显卡驱动会触发 WASM 报错
@@ -45,6 +46,7 @@ export const CONFIG = {
     finalDurationMs: 2600, // 第二段（吹气后）动画首次播放时长
     finalTailDurationMs: 1200, // 第二段循环尾段时长
     scrubDurationMs: 3000, // 第三段动画总时长：只决定 0~1 进度映射到哪个时间点，不影响最大距离
+    rewindDurationMs: 320, // 松开捏合后第三段动画倒退回首帧的时长
     climaxDurationMs: 2200, // 第四段动画播放一次的时长
     endLoopDurationMs: 1400, // 第五段循环时长
   },
