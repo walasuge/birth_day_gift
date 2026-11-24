@@ -58,12 +58,54 @@
         </div>
       </div>
 
+      <!-- ============================================================
+           占位动画 3：由“食指指尖与原点的距离”线性驱动的一整段动画（逐帧可控）
+           替换位置：下方 .scene--three 内的整个 .scrub 节点
+           + css/style.css 中 scrub-move 关键帧
+           注意：距离→进度的映射与动画时长无关，最大距离由 config 固定
+           ============================================================ -->
+      <div class="scene scene--three" id="sceneThree" aria-hidden="true">
+        <div class="scrub" id="scrub">
+          <div class="scrub__core">🚀</div>
+          <div class="scrub__label" id="scrubLabel">第三段动画 · 距离 0%</div>
+        </div>
+      </div>
+
+      <!-- ============================================================
+           占位动画 4：距离超过最大值后播放一次
+           替换位置：下方 .scene--four 内的整个 .climax 节点
+           + css/style.css 中 climax-enter 关键帧
+           ============================================================ -->
+      <div class="scene scene--four" id="sceneFour" aria-hidden="true">
+        <div class="climax" id="climax">
+          <div class="climax__emoji">🎆</div>
+          <div class="climax__label">第四段动画 · 占位</div>
+        </div>
+      </div>
+
+      <!-- ============================================================
+           占位动画 5：第四段结束后进入的循环动画
+           替换位置：下方 .scene--five 内的整个 .endloop 节点
+           + css/style.css 中 endloop-tail 关键帧
+           ============================================================ -->
+      <div class="scene scene--five" id="sceneFive" aria-hidden="true">
+        <div class="endloop" id="endloop">
+          <div class="endloop__emoji">🎊</div>
+          <div class="endloop__label">第五段动画 · 循环占位</div>
+        </div>
+      </div>
+
       <p class="stage-caption" id="stageCaption">静候你的手势…</p>
 
       <div class="blow-hint" id="blowHint" hidden>
         <p class="blow-hint__text">对着屏幕吹气吧 ✨</p>
         <p class="blow-hint__sub">拇指与食指捏合成筒口，四指卷曲围成筒，保持 3 秒</p>
         <div class="hold-bar"><div class="hold-bar__fill" id="holdFill"></div></div>
+      </div>
+
+      <div class="blow-hint" id="originHint" hidden>
+        <p class="blow-hint__text">捏住拇指与食指，设定原点 🎯</p>
+        <p class="blow-hint__sub">然后移动捏合点：离原点越远，第三段动画越往后</p>
       </div>
     </section>
 
@@ -78,6 +120,13 @@
       </div>
       <button class="link-button" id="testButton" type="button">没有摄像头？点此直接测试第一段动画</button>
       <button class="link-button" id="testFinalButton" type="button">直接测试第二段动画</button>
+      <button class="link-button" id="testScrubButton" type="button">直接测试第三段动画</button>
+      <div class="scrub-control" id="scrubControl" hidden>
+        <label for="scrubSlider">第三段进度</label>
+        <input type="range" id="scrubSlider" min="0" max="100" value="0" />
+        <span id="scrubValue">0%</span>
+      </div>
+      <button class="link-button" id="testClimaxButton" type="button">直接测试第四/五段动画</button>
     </footer>
 
     <div class="camera-preview" id="cameraPreview" hidden>

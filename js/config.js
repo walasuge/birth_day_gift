@@ -26,12 +26,17 @@ export const CONFIG = {
     tubeCurlMin: 0.45, // 下限：低于此值视为握拳（卷得太厉害），不触发
     tubeCurlMax: 0.85, // 上限：高于此值视为手指伸直，不触发
 
+    // —— 第三阶段：重新捏合设定原点，移动距离驱动第三段动画进度 ——
+    originPinchRatio: 0.38, // 与第一阶段相同：拇指食指距离比小于此值视为捏合
+    originMaxDistance: 0.55, // 最大距离，单位为“画面高度”的比例（与动画时长无关，固定值）
+    originNeedReleaseFirst: true, // 设定原点前是否要求先松开一次（避免筒状姿势直接误设）
+
     // —— 兼容性与性能设置 ——
     delegate: 'CPU', // 'CPU' 最稳；GPU 更快，但个别显卡驱动会触发 WASM 报错
     processWidth: 640, // 先把摄像头帧画到固定尺寸 canvas 再推理，避免分辨率变化导致异常
     processHeight: 480,
     minFrameIntervalMs: 33, // 推理节流，约 30fps
-    stopCameraAfterBlow: true, // 第二阶段触发后关闭摄像头，动画自行循环
+    stopCameraAfterBeyondMax: true, // 超过最大距离后关闭摄像头，第四/五段自行播放
   },
 
   animation: {
@@ -39,6 +44,9 @@ export const CONFIG = {
     tailDurationMs: 1000, // 第一段循环的“最后一段”时长（约等于 intro 的最后 30%）
     finalDurationMs: 2600, // 第二段（吹气后）动画首次播放时长
     finalTailDurationMs: 1200, // 第二段循环尾段时长
+    scrubDurationMs: 3000, // 第三段动画总时长：只决定 0~1 进度映射到哪个时间点，不影响最大距离
+    climaxDurationMs: 2200, // 第四段动画播放一次的时长
+    endLoopDurationMs: 1400, // 第五段循环时长
   },
 
   // 打开后在控制台打印每帧的手势数值，方便校准阈值

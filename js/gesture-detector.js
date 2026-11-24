@@ -23,10 +23,13 @@ function fingerCurl(lm, mcp, pip, dip, tip) {
 }
 
 /**
- * 手势识别模块，支持两个阶段：
- *   pinch —— 捏合后松开（onUnpinch）
- *   tube  —— 单手筒状：拇指与食指捏合成筒口，其余各指像食指一样卷曲围成筒身，
- *            保持 3 秒作为“对着屏幕吹气”的代理（onTube）
+ * 手势识别模块，支持三种模式（对应五个动画阶段）：
+ *   pinch  —— 捏合后松开（onUnpinch）→ 第一段
+ *   tube   —— 单手筒状：拇指与食指捏合成筒口，四指卷曲围成筒身，
+ *             保持 3 秒作为“对着屏幕吹气”的代理（onTube）→ 第二段
+ *   origin —— 重新捏合记录原点（onOrigin），随后按食指指尖与原点的距离
+ *             线性输出 0~1 进度（onTrack）→ 第三段；超过最大距离时
+ *             只触发一次 onBeyondMax → 第四/五段
  * 对外接口：load() / start(video, handlers) / setMode() / stop() / close()
  */
 export class GestureDetector {
@@ -42,6 +45,9 @@ export class GestureDetector {
       tubePinchRatio: c.tubePinchRatio || 0.45,
       tubeCurlMin: c.tubeCurlMin || 0.45,
       tubeCurlMax: c.tubeCurlMax || 0.85,
+      originPinchRatio: c.originPinchRatio || 0.38,
+      originMaxDistance: c.originMaxDistance || 0.55,
+      originNeedReleaseFirst: c.originNeedReleaseFirst !== false,
       delegate: c.delegate || 'CPU',
       processWidth: c.processWidth || 640,
       processHeight: c.processHeight || 480,
@@ -63,6 +69,13 @@ export class GestureDetector {
     this.lastTriggerAt = 0;
     this.tubeSince = 0;
     this.tubeFired = false;
+    // 第三阶段：原点与距离跟踪
+    this.origin = null;
+    this.originSet = false;
+    this.originAwaitingRelease = false;
+    this.originProgress = 0;
+    this.beyondMaxFired = false;
+    this.lastOriginMetrics = null;
     this.recovering = false;
     this.detectionErrors = 0;
     this.recoveryAttempts = 0;
@@ -71,6 +84,9 @@ export class GestureDetector {
     this.ctx = null;
     this.onUnpinch = function () {};
     this.onTube = function () {};
+    this.onOrigin = function () {};
+    this.onTrack = function () {};
+    this.onBeyondMax = function () {};
     this.onStatus = function () {};
     this.onError = function () {};
     this.tick = this.tick.bind(this);
@@ -134,6 +150,9 @@ export class GestureDetector {
     if (handlers) {
       if (handlers.onUnpinch) this.onUnpinch = handlers.onUnpinch;
       if (handlers.onTube) this.onTube = handlers.onTube;
+      if (handlers.onOrigin) this.onOrigin = handlers.onOrigin;
+      if (handlers.onTrack) this.onTrack = handlers.onTrack;
+      if (handlers.onBeyondMax) this.onBeyondMax = handlers.onBeyondMax;
       if (handlers.onStatus) this.onStatus = handlers.onStatus;
       if (handlers.onError) this.onError = handlers.onError;
     }
@@ -145,9 +164,9 @@ export class GestureDetector {
     this.tick();
   }
 
-  /** 切换识别目标：pinch → tube。保留同一 landmarker 与视频流。 */
+  /** 切换识别目标：pinch → tube → origin。保留同一 landmarker 与视频流。 */
   setMode(mode) {
-    if (mode !== 'pinch' && mode !== 'tube') return;
+    if (mode !== 'pinch' && mode !== 'tube' && mode !== 'origin') return;
     this.mode = mode;
     this.resetState();
     this.lastUiUpdate = 0;
@@ -176,6 +195,12 @@ export class GestureDetector {
     this.releaseFrames = 0;
     this.tubeSince = 0;
     this.tubeFired = false;
+    this.origin = null;
+    this.originSet = false;
+    this.originAwaitingRelease = !this.config.originNeedReleaseFirst;
+    this.originProgress = 0;
+    this.beyondMaxFired = false;
+    this.lastOriginMetrics = null;
     this.lastUiUpdate = 0;
   }
 
@@ -223,7 +248,18 @@ export class GestureDetector {
       this.pinchFrames = 0;
       this.releaseFrames = 0;
       this.tubeSince = 0;
-      this.emitStatus(false, null, null);
+      // 原点已设定后手暂时丢失：保持上一次距离/进度，避免跳回第一帧
+      this.emitStatus(false, null, this.mode === 'origin' ? this.lastOriginMetrics : null);
+      return;
+    }
+
+    if (this.mode === 'origin') {
+      this.updateOrigin(landmarks, now);
+      if (!this.video) return;
+      if (now - this.lastUiUpdate >= 100) {
+        this.lastUiUpdate = now;
+        this.emitStatus(true, null, this.lastOriginMetrics);
+      }
       return;
     }
 
@@ -367,6 +403,84 @@ export class GestureDetector {
     }
   }
 
+  /** 保存第三阶段的状态数据，供 UI 与 debug 使用 */
+  setOriginMetrics(pinchRatio, progress, ready, distance) {
+    this.lastOriginMetrics = {
+      pinchRatio: pinchRatio,
+      progress: progress,
+      distance: distance || 0,
+      maxDistance: this.config.originMaxDistance,
+      ready: Boolean(ready),
+      curls: [],
+      maxCurl: 0,
+      minCurl: 0,
+      avgCurl: 0,
+    };
+  }
+
+  /**
+   * 第三阶段：
+   *   A) 等待捏合：设定原点 = 当前食指指尖(8)的图像归一化坐标 (x, y)。
+   *      默认要求先“松开一次”再捏合，避免第二阶段的筒状姿势直接误设原点。
+   *   B) 跟踪距离：当前食指指尖与原点的屏幕平面距离 ÷ originMaxDistance = 0~1 进度。
+   *      距离用 aspect 修正 x，保证水平/垂直移动得到同样的度量（单位：画面高度比例）。
+   *      距离 ≥ originMaxDistance 时只触发一次 onBeyondMax。
+   */
+  updateOrigin(lm, now) {
+    const c = this.config;
+    const wrist = lm[0];
+    const middleMcp = lm[9];
+    const handSize = Math.max(distance3(wrist, middleMcp), 1e-4);
+    const pinchRatio = distance3(lm[4], lm[8]) / handSize;
+
+    if (!this.originSet) {
+      if (!this.originAwaitingRelease) {
+        if (pinchRatio >= c.pinchExitRatio) {
+          this.originAwaitingRelease = true;
+        } else {
+          this.state = 'searching';
+          this.setOriginMetrics(pinchRatio, 0, false, 0);
+          return;
+        }
+      }
+      if (pinchRatio <= c.originPinchRatio) {
+        this.pinchFrames += 1;
+        if (this.pinchFrames >= c.stableFrames) {
+          this.origin = { x: lm[8].x, y: lm[8].y, z: lm[8].z || 0 };
+          this.originSet = true;
+          this.state = 'originReady';
+          this.setOriginMetrics(pinchRatio, 0, true, 0);
+          this.onOrigin(this.origin);
+        }
+      } else {
+        this.pinchFrames = 0;
+        this.state = 'searching';
+        this.setOriginMetrics(pinchRatio, 0, false, 0);
+      }
+      return;
+    }
+
+    const aspect = c.processWidth / c.processHeight;
+    const dx = (lm[8].x - this.origin.x) * aspect;
+    const dy = lm[8].y - this.origin.y;
+    const distance = Math.hypot(dx, dy);
+    const progress = Math.min(1, distance / c.originMaxDistance);
+    this.originProgress = progress;
+    this.state = 'tracking';
+    this.setOriginMetrics(pinchRatio, progress, true, distance);
+    this.onTrack(progress, this.origin, {
+      distance: distance,
+      maxDistance: c.originMaxDistance,
+      pinchRatio: pinchRatio,
+    });
+
+    if (!this.beyondMaxFired && distance >= c.originMaxDistance) {
+      this.beyondMaxFired = true;
+      this.state = 'beyondMax';
+      this.onBeyondMax(distance);
+    }
+  }
+
   emitStatus(handDetected, ratio, metrics) {
     const m = metrics || { pinchRatio: 1, curls: [], maxCurl: 1, minCurl: 1, avgCurl: 1, progress: 0 };
     const payload = {
@@ -380,6 +494,9 @@ export class GestureDetector {
       minCurl: m.minCurl,
       avgCurl: m.avgCurl,
       progress: m.progress || 0,
+      distance: m.distance || 0,
+      maxDistance: m.maxDistance || 0,
+      ready: Boolean(m.ready),
     };
     if (CONFIG.debug && handDetected) console.debug('[gesture] status=', payload);
     this.onStatus(payload);

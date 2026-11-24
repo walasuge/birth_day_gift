@@ -5,6 +5,9 @@
   --tail-duration: 1000ms;
   --final-duration: 2600ms;
   --final-tail-duration: 1200ms;
+  --scrub-duration: 3000ms; /* 第三段动画总时长，仅用于距离→时间轴映射 */
+  --climax-duration: 2200ms;
+  --endloop-duration: 1400ms;
   --bg-top: #0b1020;
   --bg-bottom: #1b1236;
   --text: #f7f5ff;
@@ -94,14 +97,16 @@ body {
 
 .scene {
   position: relative;
-  display: grid;
+  display: none;
   place-items: center;
 }
-.scene--two { display: none; }
-.stage.is-final-intro .scene--one,
-.stage.is-final-loop .scene--one { display: none; }
+/* 默认（idle / intro / loop）显示第一段；其余状态各显示自己的场景 */
+.stage:not(.is-final-intro):not(.is-final-loop):not(.is-scrub):not(.is-climax):not(.is-end-loop) .scene--one { display: grid; }
 .stage.is-final-intro .scene--two,
 .stage.is-final-loop .scene--two { display: grid; }
+.stage.is-scrub .scene--three   { display: grid; }
+.stage.is-climax .scene--four   { display: grid; }
+.stage.is-end-loop .scene--five { display: grid; }
 
 .animation {
   position: relative;
@@ -207,6 +212,66 @@ body {
   transform: translate3d(0, 0, 0) scale(0.2);
   text-shadow: 0 0 14px rgba(255, 215, 106, 0.75);
   will-change: transform, opacity;
+}
+
+/* 第三段：距离驱动的占位动画（暂停状态，由 JS 用 animation-delay 定位到指定帧） */
+.scrub {
+  position: relative;
+  width: min(66vw, 300px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  animation: scrub-move var(--scrub-duration) linear 0s 1 normal both paused;
+}
+.scrub__core {
+  font-size: clamp(64px, 22vw, 120px);
+  line-height: 1;
+  filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.4));
+}
+.scrub__label {
+  position: absolute;
+  bottom: 6%;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+/* 第四段：超过最大距离后播放一次 */
+.climax {
+  position: relative;
+  width: min(66vw, 300px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  will-change: transform, opacity;
+}
+.climax__emoji { font-size: clamp(72px, 24vw, 132px); line-height: 1; }
+.climax__label {
+  position: absolute;
+  bottom: 12%;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+/* 第五段：循环播放 */
+.endloop {
+  position: relative;
+  width: min(66vw, 300px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  will-change: transform, opacity;
+}
+.endloop__emoji { font-size: clamp(72px, 24vw, 132px); line-height: 1; }
+.endloop__label {
+  position: absolute;
+  bottom: 12%;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
 }
 
 /* 吹气提示 + 3 秒保持进度条 */
@@ -320,6 +385,20 @@ body {
   background: #34d399; box-shadow: 0 0 10px #34d399;
 }
 
+/* 第三段手动测试滑块 */
+.scrub-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.scrub-control input[type="range"] {
+  width: min(56vw, 200px);
+  accent-color: var(--gold);
+}
+.scrub-control span { min-width: 3em; font-variant-numeric: tabular-nums; }
+
 /* ---------- 摄像头小窗 ---------- */
 .camera-preview {
   position: fixed;
@@ -364,6 +443,17 @@ body {
 .stage.is-final-loop .final         { animation: final-tail var(--final-tail-duration) ease-in-out infinite; }
 .stage.is-final-loop .final-sparkle { animation: final-sparkle-tail var(--final-tail-duration) ease-in-out infinite; }
 .stage.is-final-loop .halo          { animation: halo-tail var(--final-tail-duration) ease-in-out infinite; }
+
+/* 第三段：动画在 .scrub 上已声明为 paused，JS 只改 animation-delay 即可定位到任意帧 */
+.stage.is-scrub .halo { animation: halo-tail var(--scrub-duration) ease-in-out infinite; }
+
+/* 第四段：播放一次，结束后由 JS 切入第五段循环 */
+.stage.is-climax .climax { animation: climax-enter var(--climax-duration) cubic-bezier(.2,.85,.3,1) forwards; }
+.stage.is-climax .halo   { animation: halo-intro var(--climax-duration) ease-out forwards; }
+
+/* 第五段：循环 */
+.stage.is-end-loop .endloop { animation: endloop-tail var(--endloop-duration) ease-in-out infinite; }
+.stage.is-end-loop .halo    { animation: halo-tail var(--endloop-duration) ease-in-out infinite; }
 
 @keyframes gift-intro {
   0%   { opacity: 0; transform: translate3d(0, 70px, 0) scale(.35) rotate(-16deg); }
@@ -415,11 +505,31 @@ body {
   50%      { opacity: 1; transform: translate3d(var(--fx), var(--fy), 0) scale(1.2); }
 }
 
+/* 第三段占位动画：距离 0% → 第一帧，100% → 最后一帧，线性对应 */
+@keyframes scrub-move {
+  0%   { opacity: .35; transform: translate3d(-90px, 70px, 0) scale(.45) rotate(0deg); }
+  50%  { opacity: 1;   transform: translate3d(0, 0, 0) scale(1) rotate(180deg); }
+  100% { opacity: 1;   transform: translate3d(90px, -70px, 0) scale(1.5) rotate(360deg); }
+}
+
+/* 第四段占位动画 */
+@keyframes climax-enter {
+  0%   { opacity: 0; transform: translate3d(0, 50px, 0) scale(.25) rotate(-28deg); }
+  55%  { opacity: 1; transform: translate3d(0, -12px, 0) scale(1.25) rotate(8deg); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+}
+
+/* 第五段占位动画 */
+@keyframes endloop-tail {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); filter: brightness(1); }
+  50%      { transform: translate3d(0, -10px, 0) scale(1.08) rotate(3deg); filter: brightness(1.18); }
+}
+
 /* ---------- 小屏适配 ---------- */
 @media (max-height: 640px) {
   .app { padding-top: calc(env(safe-area-inset-top) + 12px); }
   .stage { min-height: 240px; gap: 12px; }
-  .animation, .final { width: min(52vw, 220px); }
+  .animation, .final, .scrub, .climax, .endloop { width: min(52vw, 220px); }
   .subtitle { margin-top: 4px; }
   .camera-preview { width: 76px; height: 76px; }
 }

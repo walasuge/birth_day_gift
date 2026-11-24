@@ -7,17 +7,26 @@ const el = {
   stage: document.getElementById('stage'),
   gift: document.getElementById('gift'),
   final: document.getElementById('final'),
+  scrub: document.getElementById('scrub'),
+  scrubLabel: document.getElementById('scrubLabel'),
+  climax: document.getElementById('climax'),
   caption: document.getElementById('stageCaption'),
   startButton: document.getElementById('startButton'),
   stopButton: document.getElementById('stopButton'),
   testButton: document.getElementById('testButton'),
   testFinalButton: document.getElementById('testFinalButton'),
+  testScrubButton: document.getElementById('testScrubButton'),
+  scrubControl: document.getElementById('scrubControl'),
+  scrubSlider: document.getElementById('scrubSlider'),
+  scrubValue: document.getElementById('scrubValue'),
+  testClimaxButton: document.getElementById('testClimaxButton'),
   status: document.getElementById('status'),
   badge: document.getElementById('gestureBadge'),
   gestureLabel: document.getElementById('gestureLabel'),
   gestureRatio: document.getElementById('gestureRatio'),
   blowHint: document.getElementById('blowHint'),
   holdFill: document.getElementById('holdFill'),
+  originHint: document.getElementById('originHint'),
   cameraPreview: document.getElementById('cameraPreview'),
   video: document.getElementById('camera'),
 };
@@ -28,17 +37,24 @@ const CAPTIONS = {
   loop: '循环播放中 ✦',
   finalIntro: '吹气成功，惊喜继续…',
   finalLoop: '第二段循环播放中 ✦',
+  scrub: '移动捏合点，控制第三段动画…',
+  climax: '距离已达上限，精彩继续…',
+  endLoop: '第五段循环播放中 ✦',
 };
 
 const camera = new Camera(el.video, el.cameraPreview);
 const detector = new GestureDetector(CONFIG.gesture);
-const player = new AnimationPlayer(el.stage, el.gift, el.final, (state) => {
-  el.caption.textContent = CAPTIONS[state] || '';
-}).init(CONFIG);
+const player = new AnimationPlayer(
+  el.stage, el.gift, el.final, el.scrub, el.climax,
+  (state) => { el.caption.textContent = CAPTIONS[state] || ''; },
+  { scrubLabel: el.scrubLabel, scrubDurationMs: CONFIG.animation.scrubDurationMs },
+).init(CONFIG);
 
-// 两阶段各只触发一次；重新点击“开启摄像头”会开启新一轮会话
+// 每个关键节点只触发一次；重新点击“开启摄像头”会开启新一轮会话
 let hasUnpinched = false;
 let hasBlown = false;
+let hasOrigin = false;
+let hasBeyondMax = false;
 
 function setStatus(text, isError) {
   el.status.textContent = text;
@@ -62,7 +78,35 @@ function showBlowHint(show) {
   if (show) el.holdFill.style.width = '0%';
 }
 
+function showOriginHint(show) {
+  el.originHint.hidden = !show;
+}
+
+function showScrubControl(show) {
+  el.scrubControl.hidden = !show;
+  if (show) {
+    el.scrubSlider.value = '0';
+    el.scrubValue.textContent = '0%';
+  }
+}
+
 function handleGestureStatus(info) {
+  if (info.mode === 'origin') {
+    if (!info.handDetected) {
+      setBadge('idle', '未检测到手', '距离保持');
+    } else if (hasBeyondMax || info.state === 'beyondMax') {
+      setBadge('unpinched', '已超过最大距离 ✦');
+    } else if (!info.ready) {
+      setBadge('hand', '请松开后再捏合，设定原点');
+    } else if (info.state === 'originReady' || info.progress < 0.01) {
+      setBadge('pinched', '原点已记录 · 现在移动捏合点', '距离 0%');
+    } else {
+      const percent = Math.round(info.progress * 100);
+      setBadge('tracking', '正在驱动第三段动画', '距离 ' + percent + '%');
+    }
+    return;
+  }
+
   if (info.mode === 'tube') {
     el.holdFill.style.width = Math.round(info.progress * 100) + '%';
     if (!info.handDetected) {
@@ -93,7 +137,11 @@ function handleGestureStatus(info) {
 el.startButton.addEventListener('click', async () => {
   hasUnpinched = false;
   hasBlown = false;
+  hasOrigin = false;
+  hasBeyondMax = false;
   showBlowHint(false);
+  showOriginHint(false);
+  showScrubControl(false);
   player.reset();
   setBusy(true);
   setStatus('正在请求摄像头权限…');
@@ -120,10 +168,32 @@ el.startButton.addEventListener('click', async () => {
         hasBlown = true;
         player.playFinal();
         showBlowHint(false);
+        // 第二阶段不再关闭摄像头：第三阶段仍需要识别捏合点与距离
+        showOriginHint(true);
+        detector.setMode('origin');
+        setBadge('hand', '请松开后再捏合，设定原点');
+        setStatus('请捏合拇指与食指设定原点，然后移动捏合点控制第三段动画');
+        setBusy(false);
+      },
+      onOrigin: (point) => {
+        if (hasOrigin || hasBeyondMax) return;
+        hasOrigin = true;
+        showOriginHint(false);
+        player.startScrub();
+        setStatus('原点已记录：移动捏合点，离原点越远动画越往后');
+      },
+      onTrack: (progress) => {
+        if (!hasOrigin || hasBeyondMax) return;
+        player.setScrubProgress(progress);
+      },
+      onBeyondMax: () => {
+        if (hasBeyondMax) return;
+        hasBeyondMax = true;
+        player.playClimax();
         detector.stop();
-        if (CONFIG.gesture.stopCameraAfterBlow) camera.stop();
-        setBadge('unpinched', '吹气已识别 · 识别已关闭');
-        setStatus('已识别吹气，正在播放第二段动画');
+        if (CONFIG.gesture.stopCameraAfterBeyondMax) camera.stop();
+        setBadge('unpinched', '已超过最大距离 · 识别已关闭');
+        setStatus('已超过最大距离，正在播放第四段动画');
         setBusy(false);
       },
       onStatus: handleGestureStatus,
@@ -149,19 +219,44 @@ el.stopButton.addEventListener('click', () => {
   detector.stop();
   camera.stop();
   showBlowHint(false);
+  showOriginHint(false);
+  showScrubControl(false);
   setBadge('idle', '未检测到手');
   setStatus('摄像头已关闭');
   setBusy(false);
 });
 
-// 无摄像头时也能验证动画流程
+// 无摄像头时也能验证五段动画流程
 el.testButton.addEventListener('click', () => {
   if (player.playOnce()) setStatus('手动测试：第一段动画已启动');
 });
 el.testFinalButton.addEventListener('click', () => {
   if (player.playFinal()) {
     showBlowHint(false);
+    showOriginHint(false);
+    showScrubControl(false);
     setStatus('手动测试：第二段动画已启动');
+  }
+});
+el.testScrubButton.addEventListener('click', () => {
+  if (player.startScrub()) {
+    showBlowHint(false);
+    showOriginHint(false);
+    showScrubControl(true);
+    setStatus('手动测试：拖动滑块以线性控制第三段动画进度');
+  }
+});
+el.scrubSlider.addEventListener('input', () => {
+  const progress = Number(el.scrubSlider.value) / 100;
+  if (!player.setScrubProgress(progress)) return;
+  el.scrubValue.textContent = el.scrubSlider.value + '%';
+});
+el.testClimaxButton.addEventListener('click', () => {
+  if (player.playClimax()) {
+    showBlowHint(false);
+    showOriginHint(false);
+    showScrubControl(false);
+    setStatus('手动测试：第四段播放一次后进入第五段循环');
   }
 });
 
