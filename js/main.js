@@ -18,6 +18,7 @@ const el = {
   gestureRatio: document.getElementById('gestureRatio'),
   cameraPreview: document.getElementById('cameraPreview'),
   video: document.getElementById('camera'),
+  body: document.body,
 };
 
 const CAPTIONS = {
@@ -67,6 +68,21 @@ function handleGestureStatus(info) {
   setBadge(info.state, labels[info.state] || labels.searching, '距离比 ' + info.ratio.toFixed(2));
 }
 
+function turnOffLight() {
+  el.body.style.background = 'black';
+  el.introVideo.style.background = 'black';
+  el.loopVideo.style.background = 'black';
+
+  // 关灯后把文字切换为对应亮色，调试面板也一起切成暗色以保证可读性
+  el.body.style.setProperty('--ink', '#f4f1e8');
+  el.body.style.setProperty('--muted', 'rgba(244, 241, 232, 0.64)');
+  el.body.style.setProperty('--hairline', 'rgba(244, 241, 232, 0.28)');
+  el.body.style.setProperty('--panel-bg', 'rgba(0, 0, 0, 0.86)');
+  el.body.style.setProperty('--badge-bg', 'rgba(255, 255, 255, 0.08)');
+  el.body.style.setProperty('--dot-idle', '#777777');
+  el.body.style.setProperty('--dot-hand', '#bbbbbb');
+  el.body.style.setProperty('--dot-active', '#ffffff');
+}
 async function startSession() {
   hasUnpinched = false;
   player.reset();
@@ -78,13 +94,13 @@ async function startSession() {
     applyDebugVisibility();
     setStatus('摄像头已开启，正在加载手势识别模型…');
     await detector.load();
-
     detector.start(camera.video, {
       mode: 'pinch',
       onUnpinch: () => {
         if (hasUnpinched) return;
         hasUnpinched = true;
         player.playOnce();
+        turnOffLight();
         setStatus('已识别松开手势，正在播放动画');
         if (CONFIG.gesture.stopCameraAfterTrigger) {
           detector.stop();
@@ -120,7 +136,10 @@ el.stopButton.addEventListener('click', () => {
 });
 
 el.testButton.addEventListener('click', () => {
-  if (player.playOnce()) setStatus('手动测试：动画已启动');
+  if (player.playOnce()) {
+    turnOffLight();
+    setStatus('手动测试：动画已启动');
+  }
 });
 
 window.addEventListener('keydown', (event) => {

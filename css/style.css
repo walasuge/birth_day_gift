@@ -6,6 +6,11 @@
   --accent-soft: rgba(17, 17, 17, 0.06);
   --muted: rgba(17, 17, 17, 0.56);
   --hairline: rgba(17, 17, 17, 0.22);
+  --panel-bg: rgba(255, 255, 255, 0.94);
+  --badge-bg: #f3f3f3;
+  --dot-idle: #999;
+  --dot-hand: #555;
+  --dot-active: #111;
   --halo-size: min(88vw, 420px);
 }
 
@@ -17,7 +22,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #fff; }
 body {
   font-family: "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
   color: var(--ink);
-  background: linear-gradient(180deg, #ffffff 0%, #f5f5f5 100%);
+  background: white;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
   touch-action: manipulation;
@@ -181,7 +186,7 @@ body {
   text-align: center;
   padding: 12px 14px;
   border: 1px solid var(--hairline);
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--panel-bg);
 }
 
 .controls__hint {
@@ -197,7 +202,7 @@ body {
   line-height: 1.6;
   color: var(--muted);
 }
-.status.is-error { color: #111; font-weight: 600; }
+.status.is-error { color: var(--ink); font-weight: 600; }
 
 .gesture-badge {
   display: inline-flex;
@@ -208,18 +213,18 @@ body {
   border-radius: 0;
   font-size: 12px;
   letter-spacing: 0.06em;
-  background: #f3f3f3;
+  background: var(--badge-bg);
   border: 1px solid var(--hairline);
 }
 .gesture-badge__dot {
   width: 7px; height: 7px;
   border-radius: 50%;
-  background: #999;
+  background: var(--dot-idle);
   flex: 0 0 auto;
 }
 .gesture-badge[data-state="hand"] .gesture-badge__dot,
-.gesture-badge[data-state="pinched"] .gesture-badge__dot { background: #555; }
-.gesture-badge[data-state="unpinched"] .gesture-badge__dot { background: #111; }
+.gesture-badge[data-state="pinched"] .gesture-badge__dot { background: var(--dot-hand); }
+.gesture-badge[data-state="unpinched"] .gesture-badge__dot { background: var(--dot-active); }
 .gesture-badge__ratio { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .link-button {
