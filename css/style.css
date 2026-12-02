@@ -1,17 +1,6 @@
 /* ---------- 基础与主题：黑白杂志感 ---------- */
 :root {
   color-scheme: light;
-  --intro-duration: 3200ms; /* 由 js/config.js 在运行时覆盖 */
-  --tail-duration: 1000ms;
-  --final-duration: 2600ms;
-  --final-tail-duration: 1200ms;
-  --scrub-duration: 3000ms; /* 第三段动画总时长，仅用于距离→时间轴映射 */
-  --climax-duration: 2200ms;
-  --endloop-duration: 1400ms;
-  /* 占位动画使用的 gold / pink 保持原值，避免改动动画本身 */
-  --gold: #ffd76a;
-  --pink: #ff7ab6;
-  /* 页面外壳只用黑、白、灰 */
   --ink: #111111;
   --accent: #111111;
   --accent-soft: rgba(17, 17, 17, 0.06);
@@ -23,7 +12,6 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
-/* 页面锁定：不滚动，超出内容直接裁切 */
 html, body { height: 100%; margin: 0; overflow: hidden; background: #fff; }
 
 body {
@@ -44,7 +32,6 @@ body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  /* 不支持 env() 的浏览器回退 */
   padding: 22px 20px 20px;
   padding:
     calc(env(safe-area-inset-top) + 22px)
@@ -53,7 +40,6 @@ body {
     calc(env(safe-area-inset-left) + 20px);
 }
 
-/* 利落的细黑边框，像杂志封面裁切线 */
 .app::before {
   content: '';
   position: absolute;
@@ -126,7 +112,7 @@ body {
   color: var(--muted);
 }
 
-/* ---------- 舞台：与标题同格，动画落在整屏正中 ---------- */
+/* ---------- 舞台 ---------- */
 .stage {
   grid-area: 1 / 1;
   z-index: 1;
@@ -156,80 +142,18 @@ body {
   position: absolute;
   top: 50%; left: 50%;
   transform: translate3d(-50%, -50%, 0) scale(1.12);
-  display: none;
-  place-items: center;
-}
-/* 默认（idle / intro / loop）显示第一段；其余状态各显示自己的场景 */
-.stage:not(.is-final-intro):not(.is-final-loop):not(.is-scrub):not(.is-climax):not(.is-end-loop) .scene--one { display: grid; }
-.stage.is-final-intro .scene--two,
-.stage.is-final-loop .scene--two { display: grid; }
-.stage.is-scrub .scene--three   { display: grid; }
-.stage.is-climax .scene--four   { display: grid; }
-.stage.is-end-loop .scene--five { display: grid; }
-
-.animation {
-  position: relative;
-  width: min(66vw, 300px);
-  aspect-ratio: 1;
   display: grid;
   place-items: center;
 }
 
-/* 占位礼物盒 */
-.gift {
-  position: relative;
-  width: 44%;
-  height: 44%;
-  transform-origin: 50% 82%;
-  will-change: transform, opacity;
+.scene-media {
+  display: none;
+  width: min(66vw, 300px);
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: #fff;
 }
-.gift__box {
-  position: absolute;
-  left: 8%; right: 8%; top: 38%; bottom: 4%;
-  border-radius: 12px;
-  overflow: hidden;
-  background: linear-gradient(145deg, #ff8cc6 0%, #d9539c 100%);
-  box-shadow: 0 16px 38px rgba(217, 83, 156, 0.38), inset 0 -8px 18px rgba(0, 0, 0, 0.14);
-}
-.gift__lid {
-  position: absolute;
-  left: 2%; right: 2%; top: 25%; height: 18%;
-  border-radius: 9px;
-  background: linear-gradient(145deg, #ffadd6, #e860a6);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
-}
-.gift__bow i {
-  position: absolute;
-  top: -9%;
-  width: 40%;
-  height: 40%;
-  border: max(4px, 1.4vw) solid var(--gold);
-  border-radius: 50%;
-}
-.gift__bow i:first-child { left: 6%; }
-.gift__bow i:last-child { right: 6%; }
-.gift__ribbon-v {
-  position: absolute; left: 43%; width: 14%; top: 0; bottom: 0;
-  background: linear-gradient(90deg, #ffe49a, var(--gold));
-}
-.gift__ribbon-h {
-  position: absolute; top: 43%; height: 14%; left: 0; right: 0;
-  background: linear-gradient(180deg, #ffe49a, var(--gold));
-}
-
-/* 占位星光 */
-.sparkle {
-  position: absolute;
-  left: 50%; top: 50%;
-  font-size: clamp(16px, 5vw, 26px);
-  line-height: 1;
-  color: var(--gold);
-  opacity: 0;
-  transform: translate3d(0, 0, 0) scale(0.2);
-  will-change: transform, opacity;
-  text-shadow: 0 0 14px rgba(255, 215, 106, 0.7);
-}
-.sparkle:nth-of-type(even) { color: #ffd0e6; }
+.scene-media.is-active { display: block; }
 
 .stage-caption {
   position: absolute;
@@ -244,242 +168,75 @@ body {
   text-align: center;
 }
 
-/* 占位动画 2：吹气后的下一段 */
-.final {
-  position: relative;
-  width: min(66vw, 300px);
-  aspect-ratio: 1;
+/* ---------- 底部调试面板（按 T 显示） ---------- */
+.controls {
+  grid-area: 1 / 1;
+  align-self: end;
+  z-index: 3;
+  width: min(560px, 100%);
+  justify-self: center;
   display: grid;
-  place-items: center;
+  gap: 8px;
+  justify-items: center;
   text-align: center;
-  will-change: transform, opacity;
-}
-.final__emoji {
-  font-size: clamp(72px, 24vw, 132px);
-  line-height: 1;
-  filter: drop-shadow(0 16px 26px rgba(0, 0, 0, 0.35));
-}
-.final__label {
-  position: absolute;
-  bottom: 12%;
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  color: var(--muted);
-}
-.final-sparkle {
-  position: absolute;
-  left: 50%; top: 50%;
-  font-size: clamp(16px, 5vw, 24px);
-  color: #ffe6a8;
-  opacity: 0;
-  transform: translate3d(0, 0, 0) scale(0.2);
-  text-shadow: 0 0 14px rgba(255, 215, 106, 0.75);
-  will-change: transform, opacity;
+  padding: 12px 14px;
+  border: 1px solid var(--hairline);
+  background: rgba(255, 255, 255, 0.94);
 }
 
-/* 第三段：距离驱动的占位动画（暂停状态，由 JS 用 animation-delay 定位到指定帧） */
-.scrub {
-  position: relative;
-  width: min(66vw, 300px);
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  animation: scrub-move var(--scrub-duration) linear 0s 1 normal both paused;
-}
-.scrub__core {
-  font-size: clamp(64px, 22vw, 120px);
-  line-height: 1;
-  filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.4));
-}
-.scrub__label {
-  position: absolute;
-  bottom: 6%;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-
-/* 第四段：超过最大距离后播放一次 */
-.climax {
-  position: relative;
-  width: min(66vw, 300px);
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  text-align: center;
-  will-change: transform, opacity;
-}
-.climax__emoji { font-size: clamp(72px, 24vw, 132px); line-height: 1; }
-.climax__label {
-  position: absolute;
-  bottom: 12%;
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  color: var(--muted);
-}
-
-/* 第五段：循环播放 */
-.endloop {
-  position: relative;
-  width: min(66vw, 300px);
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  text-align: center;
-  will-change: transform, opacity;
-}
-.endloop__emoji { font-size: clamp(72px, 24vw, 132px); line-height: 1; }
-.endloop__label {
-  position: absolute;
-  bottom: 12%;
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  color: var(--muted);
-}
-
-/* 手势提示 + 3 秒保持进度条，固定在舞台下方 */
-.blow-hint {
-  position: absolute;
-  left: 0; right: 0;
-  bottom: clamp(26px, 7vh, 72px);
-  padding: 0 18px;
-  text-align: center;
-}
-.blow-hint__text {
+.controls__hint {
   margin: 0;
-  font-family: "Times New Roman", Georgia, "Songti SC", serif;
-  font-size: clamp(14px, 4vw, 18px);
-  letter-spacing: 0.1em;
-  color: var(--ink);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
 }
-.blow-hint__sub {
-  margin: 7px 0 0;
-  font-size: clamp(11px, 3.2vw, 12px);
+
+.status {
+  margin: 0;
+  font-size: clamp(11px, 3.2vw, 13px);
   line-height: 1.6;
   color: var(--muted);
 }
-.hold-bar {
-  width: min(66vw, 240px);
-  height: 2px;
-  margin: 13px auto 0;
-  border-radius: 0;
-  background: rgba(17, 17, 17, 0.12);
-  overflow: hidden;
-}
-.hold-bar__fill {
-  width: 0%;
-  height: 100%;
-  border-radius: 0;
-  background: var(--ink);
-  transition: width 90ms linear;
-}
-
-/* ---------- 调试面板：默认隐藏，按 T 切换 ---------- */
-.controls {
-  position: absolute;
-  z-index: 5;
-  left: 50%;
-  bottom: calc(env(safe-area-inset-bottom) + 18px);
-  transform: translateX(-50%);
-  width: min(92vw, 430px);
-  max-height: 62vh;
-  overflow: hidden auto;
-  padding: 14px 16px 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  border: 1px solid var(--ink);
-  border-radius: 0;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.1);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-}
-.controls__hint {
-  margin: 0 0 2px;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.24em;
-  color: var(--ink);
-  text-transform: uppercase;
-}
-
-.link-button {
-  appearance: none;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 12px;
-  min-height: 36px;
-  padding: 0 12px;
-  text-decoration: underline;
-  text-decoration-color: var(--hairline);
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-.link-button:hover { color: var(--ink); }
-
-.status {
-  margin: 2px 0 4px;
-  min-height: 2.8em;
-  font-size: 12px;
-  line-height: 1.5;
-  text-align: center;
-  color: var(--muted);
-}
-.status.is-error {
-  padding: 4px 8px;
-  color: var(--ink);
-  font-weight: 700;
-  background: rgba(17, 17, 17, 0.08);
-}
+.status.is-error { color: #111; font-weight: 600; }
 
 .gesture-badge {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 14px;
   border-radius: 0;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  background: #f3f3f3;
   border: 1px solid var(--hairline);
-  background: var(--accent-soft);
-  font-size: 11px;
-  color: var(--muted);
 }
 .gesture-badge__dot {
-  width: 6px; height: 6px; border-radius: 0;
-  background: #b5b5b5;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: #999;
   flex: 0 0 auto;
 }
-.gesture-badge__ratio {
-  font-variant-numeric: tabular-nums;
-  opacity: 0.8;
-}
-.gesture-badge[data-state="hand"] .gesture-badge__dot { background: #808080; }
-.gesture-badge[data-state="pinched"] .gesture-badge__dot {
-  background: #5c5c5c; box-shadow: 0 0 8px rgba(0, 0, 0, 0.25);
-}
-.gesture-badge[data-state="tracking"] .gesture-badge__dot {
-  background: var(--ink); box-shadow: 0 0 8px rgba(0, 0, 0, 0.35);
-}
-.gesture-badge[data-state="unpinched"] .gesture-badge__dot {
-  background: var(--ink); box-shadow: 0 0 0 2px rgba(17, 17, 17, 0.16);
-}
+.gesture-badge[data-state="hand"] .gesture-badge__dot,
+.gesture-badge[data-state="pinched"] .gesture-badge__dot { background: #555; }
+.gesture-badge[data-state="unpinched"] .gesture-badge__dot { background: #111; }
+.gesture-badge__ratio { color: var(--muted); font-variant-numeric: tabular-nums; }
 
-/* 第三段手动测试滑块 */
-.scrub-control {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 11px;
-  color: var(--muted);
+.link-button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
 }
-.scrub-control input[type="range"] {
-  width: min(52vw, 190px);
-  accent-color: var(--ink);
-}
-.scrub-control span { min-width: 3em; font-variant-numeric: tabular-nums; }
+.link-button:active { opacity: 0.55; }
 
 /* ---------- 摄像头小窗（调试时按 T 显示） ---------- */
 .camera-preview {
@@ -496,7 +253,7 @@ body {
 .camera-preview video {
   width: 100%; height: 100%;
   object-fit: cover;
-  transform: scaleX(-1); /* 前置摄像头镜像，符合直觉 */
+  transform: scaleX(-1);
 }
 .camera-preview__label {
   position: absolute;
@@ -508,105 +265,7 @@ body {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
 }
 
-/* ---------- 动画：IDLE 静止 → INTRO 一次 → TAIL 循环 ---------- */
-.stage.is-intro .gift      { animation: gift-intro var(--intro-duration) cubic-bezier(.22,.8,.28,1) forwards; }
-.stage.is-intro .sparkle   { animation: sparkle-intro var(--intro-duration) ease-out forwards; }
-.stage.is-intro .halo      { animation: halo-intro var(--intro-duration) ease-out forwards; }
-
-.stage.is-loop .gift       { animation: gift-tail var(--tail-duration) ease-in-out infinite; }
-.stage.is-loop .sparkle    { animation: sparkle-tail var(--tail-duration) ease-in-out infinite; }
-.stage.is-loop .halo       { animation: halo-tail var(--tail-duration) ease-in-out infinite; }
-
-.stage.is-final-intro .final         { animation: final-enter var(--final-duration) cubic-bezier(.2,.85,.3,1) forwards; }
-.stage.is-final-intro .final-sparkle { animation: final-sparkle-enter var(--final-duration) ease-out forwards; }
-.stage.is-final-intro .halo          { animation: halo-intro var(--final-duration) ease-out forwards; }
-
-.stage.is-final-loop .final         { animation: final-tail var(--final-tail-duration) ease-in-out infinite; }
-.stage.is-final-loop .final-sparkle { animation: final-sparkle-tail var(--final-tail-duration) ease-in-out infinite; }
-.stage.is-final-loop .halo          { animation: halo-tail var(--final-tail-duration) ease-in-out infinite; }
-
-/* 第三段：动画在 .scrub 上已声明为 paused，JS 只改 animation-delay 即可定位到任意帧 */
-.stage.is-scrub .halo { animation: halo-tail var(--scrub-duration) ease-in-out infinite; }
-
-/* 第四段：播放一次，结束后由 JS 切入第五段循环 */
-.stage.is-climax .climax { animation: climax-enter var(--climax-duration) cubic-bezier(.2,.85,.3,1) forwards; }
-.stage.is-climax .halo   { animation: halo-intro var(--climax-duration) ease-out forwards; }
-
-/* 第五段：循环 */
-.stage.is-end-loop .endloop { animation: endloop-tail var(--endloop-duration) ease-in-out infinite; }
-.stage.is-end-loop .halo    { animation: halo-tail var(--endloop-duration) ease-in-out infinite; }
-
-@keyframes gift-intro {
-  0%   { opacity: 0; transform: translate3d(0, 70px, 0) scale(.35) rotate(-16deg); }
-  45%  { opacity: 1; transform: translate3d(0, -16px, 0) scale(1.12) rotate(7deg); }
-  62%  { transform: translate3d(0, 6px, 0) scale(.96) rotate(-3deg); }
-  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
-}
-@keyframes gift-tail {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); filter: brightness(1); }
-  50%      { transform: translate3d(0, -10px, 0) scale(1.05) rotate(2deg); filter: brightness(1.12); }
-}
-@keyframes sparkle-intro {
-  0%, 40%  { opacity: 0; transform: translate3d(0, 0, 0) scale(.2) rotate(0deg); }
-  68%      { opacity: 1; transform: translate3d(var(--sx), var(--sy), 0) scale(1) rotate(var(--rot)); }
-  100%     { opacity: .35; transform: translate3d(var(--sx), var(--sy), 0) scale(.8) rotate(var(--rot)); }
-}
-@keyframes sparkle-tail {
-  0%, 100% { opacity: .35; transform: translate3d(var(--sx), var(--sy), 0) scale(.8) rotate(var(--rot)); }
-  50%      { opacity: 1; transform: translate3d(var(--sx), var(--sy), 0) scale(1.15) rotate(var(--rot)); }
-}
-@keyframes halo-intro {
-  0%   { opacity: 0; transform: scale(.6); }
-  60%  { opacity: 1; transform: scale(1.15); }
-  100% { opacity: .55; transform: scale(1); }
-}
-@keyframes halo-tail {
-  0%, 100% { opacity: .55; transform: scale(1); }
-  50%      { opacity: .85; transform: scale(1.08); }
-}
-
-/* 第二段占位动画 */
-@keyframes final-enter {
-  0%   { opacity: 0; transform: translate3d(0, 60px, 0) scale(.4) rotate(-10deg); }
-  45%  { opacity: 1; transform: translate3d(0, -14px, 0) scale(1.14) rotate(5deg); }
-  68%  { transform: translate3d(0, 5px, 0) scale(.97) rotate(-2deg); }
-  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
-}
-@keyframes final-tail {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); filter: brightness(1); }
-  50%      { transform: translate3d(0, -12px, 0) scale(1.06) rotate(2deg); filter: brightness(1.14); }
-}
-@keyframes final-sparkle-enter {
-  0%, 35% { opacity: 0; transform: translate3d(0, 0, 0) scale(.2); }
-  65%     { opacity: 1; transform: translate3d(var(--fx), var(--fy), 0) scale(1); }
-  100%    { opacity: .4; transform: translate3d(var(--fx), var(--fy), 0) scale(.85); }
-}
-@keyframes final-sparkle-tail {
-  0%, 100% { opacity: .4; transform: translate3d(var(--fx), var(--fy), 0) scale(.85); }
-  50%      { opacity: 1; transform: translate3d(var(--fx), var(--fy), 0) scale(1.2); }
-}
-
-/* 第三段占位动画：距离 0% → 第一帧，100% → 最后一帧，线性对应 */
-@keyframes scrub-move {
-  0%   { opacity: .35; transform: translate3d(-90px, 70px, 0) scale(.45) rotate(0deg); }
-  50%  { opacity: 1;   transform: translate3d(0, 0, 0) scale(1) rotate(180deg); }
-  100% { opacity: 1;   transform: translate3d(90px, -70px, 0) scale(1.5) rotate(360deg); }
-}
-
-/* 第四段占位动画 */
-@keyframes climax-enter {
-  0%   { opacity: 0; transform: translate3d(0, 50px, 0) scale(.25) rotate(-28deg); }
-  55%  { opacity: 1; transform: translate3d(0, -12px, 0) scale(1.25) rotate(8deg); }
-  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
-}
-
-/* 第五段占位动画 */
-@keyframes endloop-tail {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); filter: brightness(1); }
-  50%      { transform: translate3d(0, -10px, 0) scale(1.08) rotate(3deg); filter: brightness(1.18); }
-}
-
-/* ---------- 小屏适配：保持舞台居中、文案不溢出 ---------- */
+/* ---------- 小屏适配 ---------- */
 @media (max-height: 640px) {
   .app {
     padding-top: calc(env(safe-area-inset-top) + 12px);
@@ -616,8 +275,7 @@ body {
   .meta { top: calc(env(safe-area-inset-top) + 12px); font-size: 8px; }
   .eyebrow { margin-bottom: 3px; }
   .ornament { margin: 5px 0 4px; }
-  .animation, .final, .scrub, .climax, .endloop { width: min(52vw, 220px); }
+  .scene-media { width: min(52vw, 220px); }
   .stage-caption { bottom: clamp(58px, 12vh, 90px); }
-  .blow-hint { bottom: 18px; }
   .camera-preview { width: 66px; height: 66px; }
 }
