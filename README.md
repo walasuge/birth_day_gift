@@ -14,7 +14,7 @@
 ```text
 birthday_gift/
 ├── assets/
-│   ├── cover.jpg        # 初始静态封面图（已提供占位图，可替换）
+│   ├── cover.png        # 初始静态封面图
 │   ├── intro.mp4        # 捏合松开后播放一次的动画（需自行放入）
 │   └── loop.mp4         # intro 播放完后循环的动画（需自行放入）
 ├── css/
@@ -36,7 +36,7 @@ birthday_gift/
 
 将你的视频放到 `assets/` 目录，并使用以下文件名：
 
-- `assets/cover.jpg`：初始显示的静态图片（可直接替换现有占位图）
+- `assets/cover.png`：初始显示的静态图片（可直接替换）
 - `assets/intro.mp4`：触发后播放一次的 MP4
 - `assets/loop.mp4`：intro 结束后循环播放的 MP4
 
@@ -64,7 +64,7 @@ npx serve .
 
 ```text
 页面加载
-  -> 显示 cover.jpg（静态）
+  -> 显示 cover.png（静态）
   -> 自动请求摄像头并加载手势模型
 
 捏合拇指与食指
