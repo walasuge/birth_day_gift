@@ -86,6 +86,7 @@ export class GestureDetector {
     this.webglAvailable = true;
     this.canvas = null;
     this.ctx = null;
+    this.onPinch = function () {};
     this.onUnpinch = function () {};
     this.onTube = function () {};
     this.onOrigin = function () {};
@@ -153,6 +154,7 @@ export class GestureDetector {
     this.video = video;
     this.mode = (handlers && handlers.mode) || 'pinch';
     if (handlers) {
+      if (handlers.onPinch) this.onPinch = handlers.onPinch;
       if (handlers.onUnpinch) this.onUnpinch = handlers.onUnpinch;
       if (handlers.onTube) this.onTube = handlers.onTube;
       if (handlers.onOrigin) this.onOrigin = handlers.onOrigin;
@@ -335,6 +337,7 @@ export class GestureDetector {
       this.releaseFrames = 0;
       if (this.state !== 'pinched' && this.pinchFrames >= c.stableFrames) {
         this.state = 'pinched';
+        this.onPinch(ratio);
       }
     } else if (ratio >= c.pinchExitRatio) {
       this.releaseFrames += 1;

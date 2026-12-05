@@ -5,7 +5,7 @@ import { AnimationPlayer } from './animation-player.js';
 
 const el = {
   stage: document.getElementById('stage'),
-  cover: document.getElementById('coverImage'),
+  coverVideo: document.getElementById('coverVideo'),
   introVideo: document.getElementById('introVideo'),
   loopVideo: document.getElementById('loopVideo'),
   caption: document.getElementById('stageCaption'),
@@ -32,11 +32,12 @@ const camera = new Camera(el.video, el.cameraPreview);
 const detector = new GestureDetector(CONFIG.gesture);
 const player = new AnimationPlayer(
   el.stage,
-  { cover: el.cover, intro: el.introVideo, loop: el.loopVideo },
+  { cover: el.coverVideo, intro: el.introVideo, loop: el.loopVideo },
   (state) => { el.caption.textContent = CAPTIONS[state] || ''; },
 ).init();
 
 let hasUnpinched = false;
+let hasReachedFullPinch = false;
 let debugVisible = false;
 
 function setStatus(text, isError) {
@@ -56,17 +57,44 @@ function applyDebugVisibility() {
   el.stopButton.hidden = !camera.stream;
 }
 
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function getCoverProgress(ratio) {
+  const openRatio = CONFIG.gesture.pinchExitRatio;
+  const pinchRatio = CONFIG.gesture.pinchEnterRatio;
+  return clamp((openRatio - ratio) / (openRatio - pinchRatio), 0, 1);
+}
+
+function updateCoverScrub(info) {
+  if (hasUnpinched || player.state !== 'idle') return;
+  if (!info.handDetected || info.ratio == null) return;
+  const progress = getCoverProgress(info.ratio);
+  player.setCoverProgress(progress);
+  if (progress >= 1) hasReachedFullPinch = true;
+}
+
 function handleGestureStatus(info) {
+  updateCoverScrub(info);
+
   if (!info.handDetected || info.ratio == null) {
     setBadge('idle', '未检测到手');
     return;
   }
+
+  if (hasUnpinched) {
+    setBadge('unpinched', '松开成功 ✦', '距离比 ' + info.ratio.toFixed(2));
+    return;
+  }
+
+  const progress = Math.round(getCoverProgress(info.ratio) * 100);
   const labels = {
-    searching: '已检测到手 · 请捏合',
-    pinched: '已捏合 · 现在松开',
+    searching: hasReachedFullPinch ? '已到最后一帧 · 松开进入动画' : '已检测到手 · 捏合控制进度',
+    pinched: '已完全捏合 · 现在松开',
     unpinched: '松开成功 ✦',
   };
-  setBadge(info.state, labels[info.state] || labels.searching, '距离比 ' + info.ratio.toFixed(2));
+  setBadge(info.state, labels[info.state] || labels.searching, '进度 ' + progress + '%');
 }
 
 function turnOffLight() {
@@ -90,6 +118,7 @@ function playMusic() {
 }
 async function startSession() {
   hasUnpinched = false;
+  hasReachedFullPinch = false;
   player.reset();
   applyDebugVisibility();
   setStatus('正在请求摄像头权限…');
@@ -101,8 +130,15 @@ async function startSession() {
     await detector.load();
     detector.start(camera.video, {
       mode: 'pinch',
+      onPinch: () => {
+        if (hasUnpinched) return;
+        hasReachedFullPinch = true;
+        player.setCoverProgress(1);
+        setStatus('已完全捏合：松开后进入动画');
+      },
       onUnpinch: () => {
         if (hasUnpinched) return;
+        if (!hasReachedFullPinch) return;
         hasUnpinched = true;
         player.playOnce();
         turnOffLight();
@@ -143,7 +179,9 @@ el.stopButton.addEventListener('click', () => {
 
 el.testButton.addEventListener('click', () => {
   if (player.playOnce()) {
+    hasUnpinched = true;
     turnOffLight();
+    playMusic();
     setStatus('手动测试：动画已启动');
   }
 });

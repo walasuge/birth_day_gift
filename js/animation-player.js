@@ -1,7 +1,7 @@
 /**
- * 简化动画状态机：
- *   idle  -> 显示静态封面 JPG
- *   intro -> 捏合后松开，播放 intro.mp4 一次
+ * 动画状态机：
+ *   idle  -> cover.mp4 停在首帧，由手势捏合程度控制进度
+ *   intro -> 完全捏合后松开，播放 intro.mp4 一次
  *   loop  -> intro 结束后，循环播放 loop.mp4
  */
 export class AnimationPlayer {
@@ -12,6 +12,7 @@ export class AnimationPlayer {
     this.loop = elements.loop;
     this.onStateChange = onStateChange || function () {};
     this.state = 'idle';
+    this.coverProgress = 0;
   }
 
   init() {
@@ -19,23 +20,33 @@ export class AnimationPlayer {
       if (this.state === 'intro') this.enterLoop();
     });
 
-    // 视频加载失败时给出可见提示，但不抛出未捕获异常
-    [this.intro, this.loop].forEach((video) => {
+    [this.cover, this.intro, this.loop].forEach((video) => {
       video.addEventListener('error', () => {
         console.error('视频加载失败:', video.currentSrc || video.src, video.error);
       });
     });
 
+    this.cover.addEventListener('loadedmetadata', () => {
+      if (this.state === 'idle') this.setCoverProgress(this.coverProgress);
+    });
+
+    this.prepareCover();
     this.showOnly(this.cover);
     this.setState('idle');
     return this;
+  }
+
+  prepareCover() {
+    this.cover.pause();
+    this.cover.loop = false;
+    this.setCoverProgress(0);
   }
 
   showOnly(activeMedia) {
     [this.cover, this.intro, this.loop].forEach((media) => {
       const isActive = media === activeMedia;
       media.classList.toggle('is-active', isActive);
-      if (media.tagName === 'VIDEO' && !isActive) {
+      if (!isActive) {
         media.pause();
       }
     });
@@ -60,6 +71,29 @@ export class AnimationPlayer {
     }
   }
 
+  /**
+   * 按 0~1 进度定位 cover.mp4：0 = 第一帧（完全松开），1 = 最后一帧（完全捏合）。
+   */
+  setCoverProgress(progress) {
+    if (this.state !== 'idle') return false;
+    const p = Math.max(0, Math.min(1, Number(progress) || 0));
+    const video = this.cover;
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    if (duration > 0) {
+      const targetTime = p * duration;
+      // 避免频繁写入同一时间造成抖动
+      if (!Number.isFinite(video.currentTime) || Math.abs(video.currentTime - targetTime) > 0.01) {
+        try {
+          video.currentTime = targetTime;
+        } catch (_) {
+          // seek 失败时忽略，下一帧继续尝试
+        }
+      }
+    }
+    this.coverProgress = p;
+    return true;
+  }
+
   playOnce() {
     if (this.state === 'intro' || this.state === 'loop') return false;
     this.showOnly(this.intro);
@@ -75,11 +109,12 @@ export class AnimationPlayer {
   }
 
   reset() {
-    [this.intro, this.loop].forEach((video) => {
+    [this.cover, this.intro, this.loop].forEach((video) => {
       video.pause();
       try { video.currentTime = 0; } catch (_) {}
     });
     this.showOnly(this.cover);
+    this.coverProgress = 0;
     this.setState('idle');
   }
 

@@ -2,10 +2,11 @@
 
 一个**纯静态、无构建步骤**的单页生日礼物页面：
 
-1. 页面加载后显示一张静态 JPG 封面图。
+1. 页面加载后显示 `cover.mp4` 首帧。
 2. 自动请求摄像头权限，识别手势。
-3. 用户**捏合拇指与食指后松开**（unpinch）时，播放一次 `intro.mp4`。
-4. `intro.mp4` 播放结束后，自动循环播放 `loop.mp4`。
+3. 手指捏合程度实时控制 `cover.mp4` 进度：完全松开 = 第一帧，完全捏合 = 最后一帧；完全捏合前可随手势来回调整。
+4. **完全捏合后再松开**时，播放一次 `intro.mp4`。
+5. `intro.mp4` 播放结束后，自动循环播放 `loop.mp4`。
 
 页面采用黑白杂志风版式，支持 GitHub Pages 静态托管，也兼容手机浏览器（需 HTTPS / localhost 安全上下文）。
 
@@ -14,16 +15,16 @@
 ```text
 birthday_gift/
 ├── assets/
-│   ├── cover.png        # 初始静态封面图
-│   ├── intro.mp4        # 捏合松开后播放一次的动画（需自行放入）
-│   └── loop.mp4         # intro 播放完后循环的动画（需自行放入）
+│   ├── cover.mp4        # 初始封面视频（按捏合程度控制进度）
+│   ├── intro.mp4        # 完全捏合后松开时播放一次的动画
+│   └── loop.mp4         # intro 播放完后循环的动画
 ├── css/
 │   └── style.css        # 页面样式
 ├── js/
 │   ├── config.js        # 可调参数
 │   ├── camera.js        # 摄像头权限/视频流
 │   ├── gesture-detector.js  # MediaPipe 手势识别
-│   ├── animation-player.js  # 封面/JPG -> intro.mp4 -> loop.mp4 状态机
+│   ├── animation-player.js  # cover.mp4 -> intro.mp4 -> loop.mp4 状态机
 │   └── main.js          # 入口接线
 ├── vendor/mediapipe/    # 内置 MediaPipe 资源
 ├── index.html
@@ -36,8 +37,8 @@ birthday_gift/
 
 将你的视频放到 `assets/` 目录，并使用以下文件名：
 
-- `assets/cover.png`：初始显示的静态图片（可直接替换）
-- `assets/intro.mp4`：触发后播放一次的 MP4
+- `assets/cover.mp4`：初始封面视频（进度由捏合程度控制）
+- `assets/intro.mp4`：完全捏合后松开触发播放一次的 MP4
 - `assets/loop.mp4`：intro 结束后循环播放的 MP4
 
 > 建议：MP4 使用 H.264 编码、`yuv420p`、带 `faststart`，兼容性最好。视频需要静音（页面已设置 `muted`），否则移动端可能禁止自动播放。
@@ -64,11 +65,12 @@ npx serve .
 
 ```text
 页面加载
-  -> 显示 cover.png（静态）
+  -> 显示 cover.mp4 第一帧
   -> 自动请求摄像头并加载手势模型
 
-捏合拇指与食指
-  -> 松开（unpinch）
+捏合拇指与食指（完全捏合前可来回调整）
+  -> cover.mp4 进度随捏合程度变化（松开=首帧，完全捏合=末帧）
+  -> 完全捏合后再松开（unpinch）
   -> 播放 intro.mp4（一次）
   -> intro.mp4 ended
   -> 循环播放 loop.mp4
