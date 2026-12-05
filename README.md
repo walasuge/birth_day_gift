@@ -84,9 +84,11 @@ npx serve .
 
 | 参数 | 默认值 | 含义 |
 | --- | --- | --- |
-| `gesture.pinchEnterRatio` | `0.38` | 拇指尖-食指尖距离 / 手掌尺寸，小于此值视为捏合 |
-| `gesture.pinchExitRatio` | `0.52` | 大于此值视为松开；与 enter 形成迟滞区防抖 |
-| `gesture.stableFrames` | `3` | 连续满足多少帧才确认状态 |
+| `gesture.coverOpenRatio` | `0.90` | 手指距离比大于等于此值时，封面视频停在首帧 |
+| `gesture.coverPinchRatio` | `0.28` | 手指距离比小于等于此值时，封面视频到末帧 |
+| `gesture.pinchEnterRatio` | `0.28` | 小于此值且稳定后才确认“完全捏合”（触发条件） |
+| `gesture.pinchExitRatio` | `0.55` | 大于此值且稳定后视为松开 |
+| `gesture.stableFrames` | `5` | 连续满足多少帧才确认状态 |
 | `gesture.cooldownMs` | `1200` | 触发冷却时间 |
 | `gesture.stopCameraAfterTrigger` | `true` | 触发动画后关闭摄像头与识别 |
 | `gesture.delegate` | `CPU` | MediaPipe 推理后端，CPU 最稳 |

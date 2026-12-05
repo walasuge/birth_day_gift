@@ -62,9 +62,11 @@ function clamp(value, min, max) {
 }
 
 function getCoverProgress(ratio) {
-  const openRatio = CONFIG.gesture.pinchExitRatio;
-  const pinchRatio = CONFIG.gesture.pinchEnterRatio;
-  return clamp((openRatio - ratio) / (openRatio - pinchRatio), 0, 1);
+  const openRatio = CONFIG.gesture.coverOpenRatio ?? CONFIG.gesture.pinchExitRatio;
+  const pinchRatio = CONFIG.gesture.coverPinchRatio ?? CONFIG.gesture.pinchEnterRatio;
+  const range = openRatio - pinchRatio;
+  if (!(range > 0)) return 0;
+  return clamp((openRatio - ratio) / range, 0, 1);
 }
 
 function updateCoverScrub(info) {
@@ -84,17 +86,18 @@ function handleGestureStatus(info) {
   }
 
   if (hasUnpinched) {
-    setBadge('unpinched', '松开成功 ✦', '距离比 ' + info.ratio.toFixed(2));
+    setBadge('unpinched', '松开成功 ✦', '比值 ' + info.ratio.toFixed(2));
     return;
   }
 
   const progress = Math.round(getCoverProgress(info.ratio) * 100);
+  const ratioText = '比值 ' + info.ratio.toFixed(2) + ' / 进度 ' + progress + '%';
   const labels = {
     searching: hasReachedFullPinch ? '已到最后一帧 · 松开进入动画' : '已检测到手 · 捏合控制进度',
     pinched: '已完全捏合 · 现在松开',
     unpinched: '松开成功 ✦',
   };
-  setBadge(info.state, labels[info.state] || labels.searching, '进度 ' + progress + '%');
+  setBadge(info.state, labels[info.state] || labels.searching, ratioText);
 }
 
 function turnOffLight() {
