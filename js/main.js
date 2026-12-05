@@ -19,10 +19,11 @@ const el = {
   cameraPreview: document.getElementById('cameraPreview'),
   video: document.getElementById('camera'),
   body: document.body,
+  auido: document.getElementById('audio'),
 };
 
 const CAPTIONS = {
-  idle: '静候你的手势…',
+  idle: '缓慢在镜头前捏住手指然后快速松开！',
   intro: '惊喜揭晓中…',
   loop: '循环播放中 ✦',
 };
@@ -69,6 +70,7 @@ function handleGestureStatus(info) {
 }
 
 function turnOffLight() {
+  el.body.classList.add('lights-out');
   el.body.style.background = 'black';
   el.introVideo.style.background = 'black';
   el.loopVideo.style.background = 'black';
@@ -82,6 +84,9 @@ function turnOffLight() {
   el.body.style.setProperty('--dot-idle', '#777777');
   el.body.style.setProperty('--dot-hand', '#bbbbbb');
   el.body.style.setProperty('--dot-active', '#ffffff');
+}
+function playMusic() {
+  el.auido.play();
 }
 async function startSession() {
   hasUnpinched = false;
@@ -101,6 +106,7 @@ async function startSession() {
         hasUnpinched = true;
         player.playOnce();
         turnOffLight();
+        playMusic();
         setStatus('已识别松开手势，正在播放动画');
         if (CONFIG.gesture.stopCameraAfterTrigger) {
           detector.stop();

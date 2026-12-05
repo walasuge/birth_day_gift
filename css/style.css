@@ -154,11 +154,49 @@ body {
 .scene-media {
   display: none;
   width: min(66vw, 300px);
+  /* transform: scale(10) translate(18%, 28%); */
   aspect-ratio: 1;
   object-fit: contain;
   background: #fff;
 }
 .scene-media.is-active { display: block; }
+
+/* ---------- 关灯播放：只保留视频和页面边框 ---------- */
+body.lights-out .app { padding: 0; }
+body.lights-out .app::before { z-index: 5; }
+body.lights-out .meta,
+body.lights-out .topbar,
+body.lights-out .stage-caption,
+body.lights-out .controls,
+body.lights-out .camera-preview,
+body.lights-out .halo {
+  display: none !important;
+}
+
+body.lights-out .stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 1;
+}
+
+body.lights-out .scene {
+  width: 100vw;
+  height: 100dvh;
+  transform: translate3d(-50%, -50%, 0);
+}
+
+/* intro 是竖屏视频：按屏幕高度铺满，左右多余部分裁切 */
+body.lights-out #introVideo {
+  width: auto;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: auto;
+  object-fit: contain;
+  background: #000;
+}
 
 .stage-caption {
   position: absolute;
@@ -219,12 +257,12 @@ body {
 .gesture-badge__dot {
   width: 7px; height: 7px;
   border-radius: 50%;
-  background: var(--dot-idle);
+  background: #999;
   flex: 0 0 auto;
 }
 .gesture-badge[data-state="hand"] .gesture-badge__dot,
-.gesture-badge[data-state="pinched"] .gesture-badge__dot { background: var(--dot-hand); }
-.gesture-badge[data-state="unpinched"] .gesture-badge__dot { background: var(--dot-active); }
+.gesture-badge[data-state="pinched"] .gesture-badge__dot { background: #555; }
+.gesture-badge[data-state="unpinched"] .gesture-badge__dot { background: #111; }
 .gesture-badge__ratio { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .link-button {
