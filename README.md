@@ -24,7 +24,7 @@ birthday_gift/
 │   ├── config.js        # 可调参数
 │   ├── camera.js        # 摄像头权限/视频流
 │   ├── gesture-detector.js  # MediaPipe 手势识别
-│   ├── animation-player.js  # cover.mp4 -> intro.mp4 -> loop.mp4 状态机
+│   ├── animation-player.js  # cover.mp4 -> intro.mp4 -> 回到封面 状态机
 │   └── main.js          # 入口接线
 ├── vendor/mediapipe/    # 内置 MediaPipe 资源
 ├── index.html
@@ -58,7 +58,7 @@ npx serve .
 ### 3. 调试
 
 - 按 **T** 显示/隐藏调试面板（状态、摄像头预览、手动测试按钮）。
-- 调试面板中的“没有摄像头？点此直接测试动画”可直接触发 `intro.mp4 -> loop.mp4`。
+- 调试面板中的“没有摄像头？点此直接测试动画”可直接触发 `intro.mp4`（播放结束后回到封面）。
 
 ## 交互流程
 

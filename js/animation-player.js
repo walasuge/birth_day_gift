@@ -2,22 +2,26 @@
  * 动画状态机：
  *   idle  -> cover.mp4 停在首帧，由手势捏合程度控制进度
  *   intro -> 完全捏合后松开，播放 intro.mp4 一次
- *   intro 结束后 -> 回到 idle（不进入 loop）
+ *   loop  -> intro 结束后，循环播放 loop.mp4
  */
 export class AnimationPlayer {
   constructor(stage, elements, onStateChange) {
     this.stage = stage;
     this.cover = elements.cover;
     this.intro = elements.intro;
-    this.loop = elements.loop || null;
+    this.loop = elements.loop;
     this.onStateChange = onStateChange || function () {};
     this.state = 'idle';
     this.coverProgress = 0;
   }
 
+  videos() {
+    return [this.cover, this.intro, this.loop].filter(Boolean);
+  }
+
   init() {
     this.intro.addEventListener('ended', () => {
-      if (this.state === 'intro') this.returnToIdle();
+      if (this.state === 'intro') this.returnToCover();
     });
 
     this.videos().forEach((video) => {
@@ -34,10 +38,6 @@ export class AnimationPlayer {
     this.showOnly(this.cover);
     this.setState('idle');
     return this;
-  }
-
-  videos() {
-    return [this.cover, this.intro, this.loop].filter(Boolean);
   }
 
   prepareCover() {
@@ -99,18 +99,27 @@ export class AnimationPlayer {
   }
 
   playOnce() {
-    if (this.state === 'intro' || this.state === 'loop') return false;
+    if (this.state === 'intro' || this.state === 'loop' || this.state === 'returned') return false;
     this.showOnly(this.intro);
     this.setState('intro');
     void this.playVideo(this.intro, { loop: false });
     return true;
   }
 
-  returnToIdle() {
+  enterLoop() {
+    this.showOnly(this.loop);
+    this.setState('loop');
+    void this.playVideo(this.loop, { loop: true });
+  }
+
+  returnToCover() {
+    [this.intro, this.loop].filter(Boolean).forEach((video) => {
+      video.pause();
+      try { video.currentTime = 0; } catch (_) {}
+    });
+    this.prepareCover();
     this.showOnly(this.cover);
-    this.coverProgress = 0;
-    this.setCoverProgress(0);
-    this.setState('idle');
+    this.setState('returned');
   }
 
   reset() {
