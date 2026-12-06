@@ -12,7 +12,7 @@ export const CONFIG = {
 
   gesture: {
     // 拇指尖(4)与食指尖(8)的距离 / 手掌尺寸(0→9)，越小表示捏得越紧
-    pinchEnterRatio: 0.20, // 小于此值才确认“完全捏合”（触发用，宁严勿松）
+    pinchEnterRatio: 0.30, // 小于此值才确认“完全捏合”（触发用，宁严勿松）
     pinchExitRatio: 0.40, // 大于此值视为“松开”（迟滞区间避免抖动）
     stableFrames: 5, // 连续多少帧满足条件才确认状态
     cooldownMs: 1200, // 两次触发之间的最短间隔
