@@ -5,6 +5,7 @@ import { AnimationPlayer } from './animation-player.js';
 
 const el = {
   stage: document.getElementById('stage'),
+  coverCanvas: document.getElementById('coverCanvas'),
   coverVideo: document.getElementById('coverVideo'),
   introVideo: document.getElementById('introVideo'),
   loopVideo: document.getElementById('loopVideo'),
@@ -34,10 +35,16 @@ const camera = new Camera(el.video, el.cameraPreview);
 const detector = new GestureDetector(CONFIG.gesture);
 const player = new AnimationPlayer(
   el.stage,
-  { cover: el.coverVideo, intro: el.introVideo, loop: el.loopVideo },
+  { cover: el.coverVideo, coverCanvas: el.coverCanvas, intro: el.introVideo, loop: el.loopVideo },
   (state) => {
     el.caption.textContent = CAPTIONS[state] || '';
     if (state === 'returned') handleReturned();
+  },
+  (error, video) => {
+    const name = (error && error.name) || 'Error';
+    const msg = (error && error.message) || String(error);
+    const which = video === el.introVideo ? 'intro' : (video === el.coverVideo ? 'cover' : 'video');
+    setStatus(`视频播放失败(${which}): ${name}: ${msg}`, true);
   },
 ).init();
 
@@ -137,6 +144,56 @@ function turnOffLight() {
   el.body.style.setProperty('--dot-hand', '#bbbbbb');
   el.body.style.setProperty('--dot-active', '#ffffff');
 }
+let videosPrimed = false;
+
+async function primeVideos() {
+  if (videosPrimed) return;
+  videosPrimed = true;
+
+  const videos = [el.coverVideo, el.introVideo, el.loopVideo].filter(Boolean);
+  const started = [];
+
+  // 在同一个用户手势 tick 内同步触发所有 play()，避免 await 后丢失手势上下文
+  for (const video of videos) {
+    if (!video.paused && !video.ended) continue;
+    try {
+      video.muted = true;
+      const p = video.play();
+      started.push({ video, p });
+    } catch (_) {
+      videosPrimed = false;
+    }
+  }
+
+  for (const { video, p } of started) {
+    try {
+      if (p && typeof p.then === 'function') await p;
+    } catch (_) {
+      // 没有真实用户手势时 iOS 可能拒绝；下次交互再试
+      videosPrimed = false;
+    }
+
+    try {
+      if (video === el.coverVideo) {
+        video.pause();
+      } else if (player.state !== 'intro' && player.state !== 'loop') {
+        video.pause();
+        try { video.currentTime = 0; } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  // prime 过程可能把封面时间推进，交还给 player 恢复到当前目标帧
+  try { player.syncCoverFrame(); } catch (_) {}
+}
+
+function installVideoPrime() {
+  const once = () => { void primeVideos(); };
+  document.addEventListener('pointerdown', once, { passive: true });
+  document.addEventListener('touchstart', once, { passive: true });
+  document.addEventListener('keydown', once);
+}
+
 function playMusic() {
   el.auido.play();
 }
@@ -161,6 +218,7 @@ async function startPreviewAfterReturn() {
   camera.stop();
   try {
     await camera.start();
+    void primeVideos();
     applyDebugVisibility();
     await detector.load();
     detector.start(camera.video, {
@@ -206,6 +264,7 @@ async function startSession() {
 
   try {
     await camera.start();
+    void primeVideos();
     applyDebugVisibility();
     setStatus('摄像头已开启，正在加载手势识别模型…');
     await detector.load();
@@ -281,4 +340,5 @@ window.addEventListener('pagehide', () => {
   camera.stop();
 });
 
+installVideoPrime();
 startSession();

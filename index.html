@@ -29,7 +29,8 @@
         替换素材：assets/cover.mp4、assets/intro.mp4
       -->
       <div class="scene scene--main" id="sceneMain">
-        <video id="coverVideo" class="scene-media is-active" muted playsinline webkit-playsinline preload="auto" src="./assets/cover.mp4"></video>
+        <canvas id="coverCanvas" class="scene-media is-active" aria-label="封面画面"></canvas>
+        <video id="coverVideo" class="cover-source" muted playsinline webkit-playsinline preload="auto" src="./assets/cover.mp4"></video>
         <video id="introVideo" class="scene-media" muted playsinline webkit-playsinline preload="auto" src="./assets/intro.mp4"></video>
       </div>
       <audio id="audio">

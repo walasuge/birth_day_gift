@@ -161,6 +161,16 @@ body {
 }
 .scene-media.is-active { display: block; }
 
+.cover-source {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  left: -9999px;
+  top: 0;
+}
+
 /* ---------- 关灯播放：只保留视频和页面边框 ---------- */
 body.lights-out .app { padding: 0; }
 body.lights-out .app::before { z-index: 5; }
