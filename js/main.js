@@ -42,6 +42,7 @@ const player = new AnimationPlayer(
 
 let hasUnpinched = false;
 let hasReachedFullPinch = false;
+let introLocked = false;
 let debugVisible = false;
 
 function setStatus(text, isError) {
@@ -74,7 +75,8 @@ function getCoverProgress(ratio) {
 }
 
 function updateCoverScrub(info) {
-  if (hasUnpinched || player.state !== 'idle') return;
+  if (hasUnpinched) return;
+  if (player.state !== 'idle' && player.state !== 'returned') return;
   if (!info.handDetected || info.ratio == null) return;
   const progress = getCoverProgress(info.ratio);
   player.setCoverProgress(progress);
@@ -86,6 +88,12 @@ function handleGestureStatus(info) {
 
   if (!info.handDetected || info.ratio == null) {
     setBadge('idle', '未检测到手');
+    return;
+  }
+
+  if (introLocked) {
+    const progress = Math.round(getCoverProgress(info.ratio) * 100);
+    setBadge(info.state, '已结束 · 仅预览手势', '比值 ' + info.ratio.toFixed(2) + ' / 进度 ' + progress + '%');
     return;
   }
 
@@ -139,17 +147,50 @@ function turnOnLight() {
     .forEach((name) => el.body.style.removeProperty(name));
 }
 
+async function startPreviewAfterReturn() {
+  detector.stop();
+  camera.stop();
+  try {
+    await camera.start();
+    applyDebugVisibility();
+    await detector.load();
+    detector.start(camera.video, {
+      mode: 'pinch',
+      onPinch: () => {
+        if (introLocked) return;
+      },
+      onUnpinch: () => {
+        if (introLocked) return;
+      },
+      onStatus: handleGestureStatus,
+      onError: (error) => {
+        const text = (error && error.message) || String(error);
+        setStatus('手势识别出现问题：' + text, true);
+      },
+    });
+    setStatus('已回到初始状态：可以继续捏合预览，不会再进入动画');
+    setBadge('idle', '已结束 · 仅预览手势');
+  } catch (error) {
+    console.error(error);
+    setStatus('已回到初始状态（摄像头不可用）', true);
+    setBadge('idle', '已结束');
+  }
+}
+
 function handleReturned() {
   turnOnLight();
   stopMusic();
-  hasUnpinched = true;
+  introLocked = true;
+  hasUnpinched = false;
   hasReachedFullPinch = false;
   setStatus('已回到初始状态');
   setBadge('idle', '已结束');
+  void startPreviewAfterReturn();
 }
 async function startSession() {
   hasUnpinched = false;
   hasReachedFullPinch = false;
+  introLocked = false;
   player.reset();
   applyDebugVisibility();
   setStatus('正在请求摄像头权限…');
@@ -162,13 +203,13 @@ async function startSession() {
     detector.start(camera.video, {
       mode: 'pinch',
       onPinch: () => {
-        if (hasUnpinched) return;
+        if (hasUnpinched || introLocked) return;
         hasReachedFullPinch = true;
         player.setCoverProgress(1);
         setStatus('已完全捏合：松开后进入动画');
       },
       onUnpinch: () => {
-        if (hasUnpinched) return;
+        if (hasUnpinched || introLocked) return;
         if (!hasReachedFullPinch) return;
         hasUnpinched = true;
         player.playOnce();

@@ -79,7 +79,7 @@ export class AnimationPlayer {
    * 按 0~1 进度定位 cover.mp4：0 = 第一帧（完全松开），1 = 最后一帧（完全捏合）。
    */
   setCoverProgress(progress) {
-    if (this.state !== 'idle') return false;
+    if (this.state !== 'idle' && this.state !== 'returned') return false;
     const p = Math.max(0, Math.min(1, Number(progress) || 0));
     const video = this.cover;
     const duration = Number.isFinite(video.duration) ? video.duration : 0;
