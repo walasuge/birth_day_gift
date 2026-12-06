@@ -31,13 +31,24 @@ const CAPTIONS = {
   returned: '捏住手指贴贴',
 };
 
+let userHasTapped = false;
+
+function getCaption(state) {
+  if (state === 'idle' && !userHasTapped) return '点击屏幕';
+  return CAPTIONS[state] || '';
+}
+
+function syncCaption() {
+  el.caption.textContent = getCaption(player.state);
+}
+
 const camera = new Camera(el.video, el.cameraPreview);
 const detector = new GestureDetector(CONFIG.gesture);
 const player = new AnimationPlayer(
   el.stage,
   { cover: el.coverVideo, coverCanvas: el.coverCanvas, intro: el.introVideo, loop: el.loopVideo },
   (state) => {
-    el.caption.textContent = CAPTIONS[state] || '';
+    el.caption.textContent = getCaption(state);
     if (state === 'returned') handleReturned();
   },
   (error, video) => {
@@ -47,6 +58,8 @@ const player = new AnimationPlayer(
     setStatus(`视频播放失败(${which}): ${name}: ${msg}`, true);
   },
 ).init();
+
+syncCaption();
 
 let hasUnpinched = false;
 let hasReachedFullPinch = false;
@@ -159,13 +172,24 @@ async function primeVideos() {
     try {
       video.muted = true;
       const p = video.play();
-      started.push({ video, p });
+      started.push({ media: video, p, kind: 'video' });
     } catch (_) {
       videosPrimed = false;
     }
   }
 
-  for (const { video, p } of started) {
+  // 同一手势里解锁音频（只用 mp3 这一条音频源）
+  const audio = el.auido;
+  if (audio && audio.paused) {
+    try {
+      const p = audio.play();
+      started.push({ media: audio, p, kind: 'audio' });
+    } catch (_) {
+      videosPrimed = false;
+    }
+  }
+
+  for (const { media, p, kind } of started) {
     try {
       if (p && typeof p.then === 'function') await p;
     } catch (_) {
@@ -174,11 +198,14 @@ async function primeVideos() {
     }
 
     try {
-      if (video === el.coverVideo) {
-        video.pause();
+      if (kind === 'audio') {
+        media.pause();
+        try { media.currentTime = 0; } catch (_) {}
+      } else if (media === el.coverVideo) {
+        media.pause();
       } else if (player.state !== 'intro' && player.state !== 'loop') {
-        video.pause();
-        try { video.currentTime = 0; } catch (_) {}
+        media.pause();
+        try { media.currentTime = 0; } catch (_) {}
       }
     } catch (_) {}
   }
@@ -188,14 +215,28 @@ async function primeVideos() {
 }
 
 function installVideoPrime() {
-  const once = () => { void primeVideos(); };
+  const once = () => {
+    if (!userHasTapped) {
+      userHasTapped = true;
+      syncCaption();
+    }
+    void primeVideos();
+  };
   document.addEventListener('pointerdown', once, { passive: true });
   document.addEventListener('touchstart', once, { passive: true });
   document.addEventListener('keydown', once);
 }
 
 function playMusic() {
-  el.auido.play();
+  const p = el.auido.play();
+  if (p && typeof p.catch === 'function') {
+    p.catch((error) => {
+      if (error && error.name !== 'AbortError') {
+        console.error('音频播放失败:', error);
+        setStatus('音频播放失败: ' + ((error && error.name) || 'Error') + '（可再点一次屏幕解锁）', true);
+      }
+    });
+  }
 }
 
 function stopMusic() {
