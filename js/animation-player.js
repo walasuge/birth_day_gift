@@ -13,6 +13,9 @@ export class AnimationPlayer {
     this.onStateChange = onStateChange || function () {};
     this.state = 'idle';
     this.coverProgress = 0;
+    this.coverTargetProgress = 0;
+    this.coverRaf = 0;
+    this.coverLastTick = 0;
   }
 
   videos() {
@@ -31,7 +34,9 @@ export class AnimationPlayer {
     });
 
     this.cover.addEventListener('loadedmetadata', () => {
-      if (this.state === 'idle') this.setCoverProgress(this.coverProgress);
+      if (this.state === 'idle' || this.state === 'returned') {
+        this.applyCoverTime(this.coverProgress);
+      }
     });
 
     this.prepareCover();
@@ -43,7 +48,10 @@ export class AnimationPlayer {
   prepareCover() {
     this.cover.pause();
     this.cover.loop = false;
-    this.setCoverProgress(0);
+    this.coverProgress = 0;
+    this.coverTargetProgress = 0;
+    this.stopCoverAnimation();
+    try { this.cover.currentTime = 0; } catch (_) {}
   }
 
   showOnly(activeMedia) {
@@ -77,25 +85,83 @@ export class AnimationPlayer {
 
   /**
    * 按 0~1 进度定位 cover.mp4：0 = 第一帧（完全松开），1 = 最后一帧（完全捏合）。
+   * 默认平滑过渡到目标进度，避免快速捏合时直接跳帧。
    */
-  setCoverProgress(progress) {
+  setCoverProgress(progress, options = {}) {
     if (this.state !== 'idle' && this.state !== 'returned') return false;
     const p = Math.max(0, Math.min(1, Number(progress) || 0));
+    this.coverTargetProgress = p;
+
+    if (options.immediate) {
+      this.stopCoverAnimation();
+      this.coverProgress = p;
+      this.applyCoverTime(p);
+      return true;
+    }
+
+    this.ensureCoverAnimation();
+    return true;
+  }
+
+  ensureCoverAnimation() {
+    if (this.coverRaf) return;
+    this.coverLastTick = 0;
+    const tick = (now) => {
+      if (this.state !== 'idle' && this.state !== 'returned') {
+        this.coverRaf = 0;
+        this.coverLastTick = 0;
+        return;
+      }
+
+      const duration = Number.isFinite(this.cover.duration) ? this.cover.duration : 0;
+      if (duration <= 0) {
+        this.coverRaf = requestAnimationFrame(tick);
+        return;
+      }
+
+      if (!this.coverLastTick) this.coverLastTick = now;
+      const dt = Math.min(0.05, (now - this.coverLastTick) / 1000);
+      this.coverLastTick = now;
+
+      const diff = this.coverTargetProgress - this.coverProgress;
+      if (Math.abs(diff) <= 0.002) {
+        this.coverProgress = this.coverTargetProgress;
+        this.applyCoverTime(this.coverProgress);
+        this.coverRaf = 0;
+        this.coverLastTick = 0;
+        return;
+      }
+
+      // 按视频时间匀速逼近目标：1 秒最多推进 1 秒视频时间（可感知到中间帧）
+      const maxStep = dt * 1.0;
+      const step = Math.sign(diff) * Math.min(Math.abs(diff), maxStep);
+      this.coverProgress = Math.max(0, Math.min(1, this.coverProgress + step));
+      this.applyCoverTime(this.coverProgress);
+
+      this.coverRaf = requestAnimationFrame(tick);
+    };
+
+    this.coverRaf = requestAnimationFrame(tick);
+  }
+
+  stopCoverAnimation() {
+    if (this.coverRaf) cancelAnimationFrame(this.coverRaf);
+    this.coverRaf = 0;
+    this.coverLastTick = 0;
+  }
+
+  applyCoverTime(progress) {
     const video = this.cover;
     const duration = Number.isFinite(video.duration) ? video.duration : 0;
-    if (duration > 0) {
-      const targetTime = p * duration;
-      // 避免频繁写入同一时间造成抖动
-      if (!Number.isFinite(video.currentTime) || Math.abs(video.currentTime - targetTime) > 0.01) {
-        try {
-          video.currentTime = targetTime;
-        } catch (_) {
-          // seek 失败时忽略，下一帧继续尝试
-        }
+    if (duration <= 0) return;
+    const targetTime = Math.max(0, Math.min(duration, progress * duration));
+    if (!Number.isFinite(video.currentTime) || Math.abs(video.currentTime - targetTime) > 0.01) {
+      try {
+        video.currentTime = targetTime;
+      } catch (_) {
+        // seek 失败时忽略，下一帧继续尝试
       }
     }
-    this.coverProgress = p;
-    return true;
   }
 
   playOnce() {
@@ -117,8 +183,12 @@ export class AnimationPlayer {
       video.pause();
       try { video.currentTime = 0; } catch (_) {}
     });
-    this.prepareCover();
     this.showOnly(this.cover);
+    this.coverProgress = 0;
+    this.coverTargetProgress = 0;
+    this.stopCoverAnimation();
+    this.cover.pause();
+    try { this.cover.currentTime = 0; } catch (_) {}
     this.setState('returned');
   }
 
@@ -129,6 +199,8 @@ export class AnimationPlayer {
     });
     this.showOnly(this.cover);
     this.coverProgress = 0;
+    this.coverTargetProgress = 0;
+    this.stopCoverAnimation();
     this.setState('idle');
   }
 
