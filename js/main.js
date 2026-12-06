@@ -12,6 +12,7 @@ const el = {
   controls: document.getElementById('controls'),
   stopButton: document.getElementById('stopButton'),
   testButton: document.getElementById('testButton'),
+  debugToggle: document.getElementById('debugToggle'),
   status: document.getElementById('status'),
   badge: document.getElementById('gestureBadge'),
   gestureLabel: document.getElementById('gestureLabel'),
@@ -60,6 +61,14 @@ function applyDebugVisibility() {
   el.controls.hidden = !debugVisible;
   el.cameraPreview.hidden = !debugVisible || !camera.stream;
   el.stopButton.hidden = !camera.stream;
+  el.debugToggle.setAttribute('aria-expanded', String(debugVisible));
+  el.debugToggle.setAttribute('aria-label', debugVisible ? '关闭调试模式' : '打开调试模式');
+  el.debugToggle.title = debugVisible ? '关闭调试模式' : '打开调试模式';
+}
+
+function toggleDebug() {
+  debugVisible = !debugVisible;
+  applyDebugVisibility();
 }
 
 function clamp(value, min, max) {
@@ -259,11 +268,12 @@ el.testButton.addEventListener('click', () => {
   }
 });
 
+el.debugToggle.addEventListener('click', toggleDebug);
+
 window.addEventListener('keydown', (event) => {
   if (event.key !== 't' && event.key !== 'T') return;
   if (event.ctrlKey || event.metaKey || event.altKey) return;
-  debugVisible = !debugVisible;
-  applyDebugVisibility();
+  toggleDebug();
 });
 
 window.addEventListener('pagehide', () => {

@@ -308,6 +308,43 @@ body.lights-out #introVideo {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
 }
 
+.debug-toggle {
+  position: fixed;
+  right: calc(env(safe-area-inset-right) + 14px);
+  bottom: calc(env(safe-area-inset-bottom) + 14px);
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid rgba(17, 17, 17, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  color: rgba(17, 17, 17, 0.62);
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  letter-spacing: 1px;
+  cursor: pointer;
+  z-index: 20;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.debug-toggle:active { opacity: 0.7; }
+.debug-toggle[aria-expanded="true"] {
+  border-color: rgba(17, 17, 17, 0.42);
+  color: rgba(17, 17, 17, 0.9);
+  background: rgba(255, 255, 255, 0.92);
+}
+body.lights-out .debug-toggle {
+  border-color: rgba(244, 241, 232, 0.22);
+  background: rgba(0, 0, 0, 0.45);
+  color: rgba(244, 241, 232, 0.72);
+}
+body.lights-out .debug-toggle[aria-expanded="true"] {
+  border-color: rgba(244, 241, 232, 0.5);
+  background: rgba(0, 0, 0, 0.72);
+  color: rgba(244, 241, 232, 0.95);
+}
+
 /* ---------- 小屏适配 ---------- */
 @media (max-height: 640px) {
   .app {
