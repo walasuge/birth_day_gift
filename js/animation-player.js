@@ -2,14 +2,14 @@
  * 动画状态机：
  *   idle  -> cover.mp4 停在首帧，由手势捏合程度控制进度
  *   intro -> 完全捏合后松开，播放 intro.mp4 一次
- *   loop  -> intro 结束后，循环播放 loop.mp4
+ *   intro 结束后 -> 回到 idle（不进入 loop）
  */
 export class AnimationPlayer {
   constructor(stage, elements, onStateChange) {
     this.stage = stage;
     this.cover = elements.cover;
     this.intro = elements.intro;
-    this.loop = elements.loop;
+    this.loop = elements.loop || null;
     this.onStateChange = onStateChange || function () {};
     this.state = 'idle';
     this.coverProgress = 0;
@@ -17,10 +17,10 @@ export class AnimationPlayer {
 
   init() {
     this.intro.addEventListener('ended', () => {
-      if (this.state === 'intro') this.enterLoop();
+      if (this.state === 'intro') this.returnToIdle();
     });
 
-    [this.cover, this.intro, this.loop].forEach((video) => {
+    this.videos().forEach((video) => {
       video.addEventListener('error', () => {
         console.error('视频加载失败:', video.currentSrc || video.src, video.error);
       });
@@ -36,6 +36,10 @@ export class AnimationPlayer {
     return this;
   }
 
+  videos() {
+    return [this.cover, this.intro, this.loop].filter(Boolean);
+  }
+
   prepareCover() {
     this.cover.pause();
     this.cover.loop = false;
@@ -43,7 +47,7 @@ export class AnimationPlayer {
   }
 
   showOnly(activeMedia) {
-    [this.cover, this.intro, this.loop].forEach((media) => {
+    this.videos().forEach((media) => {
       const isActive = media === activeMedia;
       media.classList.toggle('is-active', isActive);
       if (!isActive) {
@@ -102,14 +106,15 @@ export class AnimationPlayer {
     return true;
   }
 
-  enterLoop() {
-    this.showOnly(this.loop);
-    this.setState('loop');
-    void this.playVideo(this.loop, { loop: true });
+  returnToIdle() {
+    this.showOnly(this.cover);
+    this.coverProgress = 0;
+    this.setCoverProgress(0);
+    this.setState('idle');
   }
 
   reset() {
-    [this.cover, this.intro, this.loop].forEach((video) => {
+    this.videos().forEach((video) => {
       video.pause();
       try { video.currentTime = 0; } catch (_) {}
     });

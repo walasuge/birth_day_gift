@@ -6,7 +6,7 @@
 2. 自动请求摄像头权限，识别手势。
 3. 手指捏合程度实时控制 `cover.mp4` 进度：完全松开 = 第一帧，完全捏合 = 最后一帧；完全捏合前可随手势来回调整。
 4. **完全捏合后再松开**时，播放一次 `intro.mp4`。
-5. `intro.mp4` 播放结束后，自动循环播放 `loop.mp4`。
+5. `intro.mp4` 播放结束后，回到开头状态（白色背景、文字、`cover.mp4` 首帧），提示文案变为“捏住手指贴贴”；之后不会进入 loop 动画。
 
 页面采用黑白杂志风版式，支持 GitHub Pages 静态托管，也兼容手机浏览器（需 HTTPS / localhost 安全上下文）。
 
@@ -17,7 +17,7 @@ birthday_gift/
 ├── assets/
 │   ├── cover.mp4        # 初始封面视频（按捏合程度控制进度）
 │   ├── intro.mp4        # 完全捏合后松开时播放一次的动画
-│   └── loop.mp4         # intro 播放完后循环的动画
+│   └── birthday_song1.MP3 # 触发时播放的音乐
 ├── css/
 │   └── style.css        # 页面样式
 ├── js/
@@ -39,7 +39,6 @@ birthday_gift/
 
 - `assets/cover.mp4`：初始封面视频（进度由捏合程度控制）
 - `assets/intro.mp4`：完全捏合后松开触发播放一次的 MP4
-- `assets/loop.mp4`：intro 结束后循环播放的 MP4
 
 > 建议：MP4 使用 H.264 编码、`yuv420p`、带 `faststart`，兼容性最好。视频需要静音（页面已设置 `muted`），否则移动端可能禁止自动播放。
 
@@ -73,7 +72,8 @@ npx serve .
   -> 完全捏合后再松开（unpinch）
   -> 播放 intro.mp4（一次）
   -> intro.mp4 ended
-  -> 循环播放 loop.mp4
+  -> 回到开头（白色背景、文字、cover.mp4 首帧）
+  -> 文案变为“捏住手指贴贴”，不再进入 loop 动画
 ```
 
 默认在触发动画后关闭摄像头（`CONFIG.gesture.stopCameraAfterTrigger = true`）。

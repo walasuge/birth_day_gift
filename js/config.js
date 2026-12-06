@@ -12,13 +12,13 @@ export const CONFIG = {
 
   gesture: {
     // 拇指尖(4)与食指尖(8)的距离 / 手掌尺寸(0→9)，越小表示捏得越紧
-    pinchEnterRatio: 0.28, // 小于此值才确认“完全捏合”（触发用，宁严勿松）
-    pinchExitRatio: 0.55, // 大于此值视为“松开”（迟滞区间避免抖动）
+    pinchEnterRatio: 0.20, // 小于此值才确认“完全捏合”（触发用，宁严勿松）
+    pinchExitRatio: 0.40, // 大于此值视为“松开”（迟滞区间避免抖动）
     stableFrames: 5, // 连续多少帧满足条件才确认状态
     cooldownMs: 1200, // 两次触发之间的最短间隔
 
     // cover.mp4 进度映射（与触发阈值分离：更早开始、覆盖更大手指范围）
-    coverOpenRatio: 0.9, // 大于等于此值视为完全松开 = 封面首帧
+    coverOpenRatio: 1, // 大于等于此值视为完全松开 = 封面首帧
     coverPinchRatio: 0.28, // 小于等于此值视为完全捏合 = 封面末帧
 
     // 兼容性与性能设置

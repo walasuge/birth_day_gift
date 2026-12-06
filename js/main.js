@@ -7,7 +7,6 @@ const el = {
   stage: document.getElementById('stage'),
   coverVideo: document.getElementById('coverVideo'),
   introVideo: document.getElementById('introVideo'),
-  loopVideo: document.getElementById('loopVideo'),
   caption: document.getElementById('stageCaption'),
   controls: document.getElementById('controls'),
   stopButton: document.getElementById('stopButton'),
@@ -23,17 +22,27 @@ const el = {
 };
 
 const CAPTIONS = {
-  idle: '缓慢在镜头前捏住手指然后快速松开！',
+  idle: '缓慢在镜头前捏住手指然后快速松开',
   intro: '惊喜揭晓中…',
   loop: '循环播放中 ✦',
 };
+
+let idleCaption = CAPTIONS.idle;
+let hasCompletedIntro = false;
 
 const camera = new Camera(el.video, el.cameraPreview);
 const detector = new GestureDetector(CONFIG.gesture);
 const player = new AnimationPlayer(
   el.stage,
-  { cover: el.coverVideo, intro: el.introVideo, loop: el.loopVideo },
-  (state) => { el.caption.textContent = CAPTIONS[state] || ''; },
+  { cover: el.coverVideo, intro: el.introVideo },
+  (state) => {
+    if (state === 'idle' && hasUnpinched && !hasCompletedIntro) {
+      hasCompletedIntro = true;
+      idleCaption = '捏住手指贴贴';
+    }
+    el.caption.textContent = state === 'idle' ? idleCaption : (CAPTIONS[state] || '');
+    if (state === 'idle') restoreStartState();
+  },
 ).init();
 
 let hasUnpinched = false;
@@ -104,7 +113,6 @@ function turnOffLight() {
   el.body.classList.add('lights-out');
   el.body.style.background = 'black';
   el.introVideo.style.background = 'black';
-  el.loopVideo.style.background = 'black';
 
   // 关灯后把文字切换为对应亮色，调试面板也一起切成暗色以保证可读性
   el.body.style.setProperty('--ink', '#f4f1e8');
@@ -118,6 +126,76 @@ function turnOffLight() {
 }
 function playMusic() {
   el.auido.play();
+}
+
+function restoreVisualState() {
+  el.body.classList.remove('lights-out');
+  el.body.style.background = '';
+  el.introVideo.style.background = '';
+
+  ['--ink', '--muted', '--hairline', '--panel-bg', '--badge-bg', '--dot-idle', '--dot-hand', '--dot-active']
+    .forEach((name) => el.body.style.removeProperty(name));
+}
+
+async function restoreStartState() {
+  restoreVisualState();
+  hasUnpinched = false;
+  hasReachedFullPinch = false;
+
+  // 首次初始化时由 startSession() 负责启动；仅在 intro 播放完成后才回到开头并重新启用手势
+  if (!hasCompletedIntro) return;
+
+  idleCaption = '捏住手指贴贴';
+  el.caption.textContent = idleCaption;
+
+  detector.stop();
+  camera.stop();
+  applyDebugVisibility();
+  setStatus('已回到开头：捏合手指控制封面，完全捏合后松开再次播放');
+
+  try {
+    await camera.start();
+    applyDebugVisibility();
+    setStatus('摄像头已开启，正在加载手势识别模型…');
+    await detector.load();
+    detector.start(camera.video, {
+      mode: 'pinch',
+      onPinch: () => {
+        if (hasUnpinched) return;
+        hasReachedFullPinch = true;
+        player.setCoverProgress(1);
+        setStatus('已完全捏合：松开后进入动画');
+      },
+      onUnpinch: () => {
+        if (hasUnpinched) return;
+        if (!hasReachedFullPinch) return;
+        hasUnpinched = true;
+        player.playOnce();
+        turnOffLight();
+        playMusic();
+        setStatus('已识别松开手势，正在播放动画');
+        if (CONFIG.gesture.stopCameraAfterTrigger) {
+          detector.stop();
+          camera.stop();
+          applyDebugVisibility();
+          setBadge('unpinched', '识别完成 · 摄像头已关闭');
+        }
+      },
+      onStatus: handleGestureStatus,
+      onError: (error) => {
+        const text = (error && error.message) || String(error);
+        setStatus('手势识别出现问题：' + text + '。若持续出现，请刷新页面。', true);
+      },
+    });
+    setStatus('已就绪：捏合手指控制封面，完全捏合后松开播放动画');
+    setBadge('idle', '未检测到手');
+  } catch (error) {
+    console.error(error);
+    setStatus(Camera.describeError(error), true);
+    setBadge('idle', '未检测到手');
+    camera.stop();
+    applyDebugVisibility();
+  }
 }
 async function startSession() {
   hasUnpinched = false;

@@ -25,13 +25,12 @@
       <!--
         初始：cover.mp4，按捏合程度控制进度
         完全捏合后松开：播放 intro.mp4 一次
-        播放结束：循环播放 loop.mp4
-        替换素材：assets/cover.mp4、assets/intro.mp4、assets/loop.mp4
+        播放结束：回到开头（cover.mp4 + 文字）
+        替换素材：assets/cover.mp4、assets/intro.mp4
       -->
       <div class="scene scene--main" id="sceneMain">
         <video id="coverVideo" class="scene-media is-active" muted playsinline webkit-playsinline preload="auto" src="./assets/cover.mp4"></video>
         <video id="introVideo" class="scene-media" muted playsinline webkit-playsinline preload="auto" src="./assets/intro.mp4"></video>
-        <video id="loopVideo" class="scene-media" muted playsinline webkit-playsinline loop preload="auto" src="./assets/loop.mp4"></video>
       </div>
       <audio id="audio">
         <source src="./assets/birthday_song1.MP3" type="audio/mpeg">

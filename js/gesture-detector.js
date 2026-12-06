@@ -39,15 +39,15 @@ export class GestureDetector {
     // 使用兜底默认值，避免旧缓存/部分配置缺失导致 0×0 画布等异常
     const c = config || CONFIG.gesture || {};
     this.config = {
-      pinchEnterRatio: c.pinchEnterRatio != null ? c.pinchEnterRatio : 0.38,
-      pinchExitRatio: c.pinchExitRatio != null ? c.pinchExitRatio : 0.52,
-      stableFrames: c.stableFrames != null ? c.stableFrames : 3,
+      pinchEnterRatio: c.pinchEnterRatio != null ? c.pinchEnterRatio : 0.28,
+      pinchExitRatio: c.pinchExitRatio != null ? c.pinchExitRatio : 0.55,
+      stableFrames: c.stableFrames != null ? c.stableFrames : 5,
       cooldownMs: c.cooldownMs != null ? c.cooldownMs : 1200,
       tubeHoldMs: c.tubeHoldMs || 3000,
       tubePinchRatio: c.tubePinchRatio || 0.45,
       tubeCurlMin: c.tubeCurlMin || 0.45,
       tubeCurlMax: c.tubeCurlMax || 0.85,
-      originPinchRatio: c.originPinchRatio || 0.38,
+      originPinchRatio: c.originPinchRatio || 0.28,
       originMaxDistance: c.originMaxDistance || 0.33,
       originNeedReleaseFirst: c.originNeedReleaseFirst !== false,
       delegate: c.delegate || 'CPU',
